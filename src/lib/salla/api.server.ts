@@ -48,6 +48,24 @@ export async function introspect(sessionToken: string): Promise<number | null> {
   return merchant;
 }
 
+/**
+ * The merchant behind a request from the embedded page: the session token comes
+ * as a Bearer token and Salla vouches for it. A number, or the HTTP status and
+ * error to answer with. The merchant is never taken from the request itself.
+ */
+export async function merchantFromRequest(
+  request: Request
+): Promise<number | { status: number; error: 'invalid_session' | 'upstream' }> {
+  const auth = request.headers.get('authorization') ?? '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!token) return { status: 401, error: 'invalid_session' };
+  try {
+    return (await introspect(token)) ?? { status: 401, error: 'invalid_session' };
+  } catch {
+    return { status: 502, error: 'upstream' };
+  }
+}
+
 // `expires` arrives as unix seconds on app.store.authorize and as seconds-from-
 // now (`expires_in`) on the token endpoint; the docs use both.
 function absoluteExpiry(v: unknown): number | undefined {

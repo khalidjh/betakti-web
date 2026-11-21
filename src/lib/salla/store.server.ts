@@ -23,6 +23,18 @@ export interface SallaStore {
   expires?: number;
   scope?: string;
   authorized_at?: string;
+  /** Designs saved this month (Riyadh time). Keys, so a re-download is free. */
+  usage?: { month: string; keys: string[] };
+  /** Switched on by hand for pilot merchants: `scripts/salla-plan.mjs`. */
+  manual_pro?: boolean;
+  /** The last subscription or trial state Salla sent us. */
+  subscription?: {
+    status: 'active' | 'trial' | 'canceled' | 'expired';
+    plan_name?: string;
+    end_date?: string;
+    event: string;
+    at: string;
+  };
   updated_at: string;
 }
 

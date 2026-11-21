@@ -88,6 +88,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .btn.s{background:var(--soft);color:var(--ink)}
 .btn:disabled{opacity:.5;cursor:default}
 .caption{unicode-bidi:plaintext;overflow-wrap:anywhere;margin-top:12px;font-size:13px;line-height:1.8;color:var(--mute);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;white-space:pre-wrap;max-height:140px;overflow:auto}
+.quota{margin-top:10px;font-size:13px;color:var(--mute);text-align:center}
+.quota b{color:var(--ink);font-weight:700}
+.limit{margin-top:12px;border-radius:10px;padding:14px 16px;background:var(--note-bg);color:var(--note-ink);font-size:13px;line-height:1.7}
+.limit b{display:block;font-size:14px;margin-bottom:4px}
 .season{margin-top:16px;border-radius:10px;padding:14px 16px;background:var(--active-bg);border:1px solid var(--line);display:flex;gap:12px;align-items:flex-start}
 .season i{font-size:22px;color:var(--primary)}
 .season small{color:var(--mute);font-size:12px}
@@ -156,6 +160,11 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     <div class="field"><span>كود الخصم</span><b><span class="coupon" id="f-coupon">—</span> <em class="tag">من الكوبونات</em></b></div>
     <button class="btn p" id="dl"><i class="hgi hgi-stroke hgi-download-04"></i>حمّل التصميم</button>
     <button class="btn s" id="cp"><i class="hgi hgi-stroke hgi-copy-01"></i>انسخ نص المنشور</button>
+    <div class="quota" id="quota" hidden></div>
+    <div class="limit" id="limit" hidden>
+      <b>خلصت تصاميمك المجانية لهذا الشهر</b>
+      <span id="limit-text"></span>
+    </div>
     <div class="caption" id="caption"></div>
     <div class="season" id="season" hidden>
       <i class="hgi hgi-stroke hgi-calendar-03"></i>
@@ -657,9 +666,69 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     render();
   });
 
+  // ---------------------------------------------------------- free plan ---
+  // Inside Salla every new design downloaded counts against the free plan's
+  // monthly designs; the server keeps the count. The same design again is
+  // free, and the caption never counts. Samples outside Salla aren't counted.
+  var usage = null;
+  var dayMonth = function (ymd) {
+    var d = new Date(ymd + 'T00:00:00');
+    return d.getDate() + ' ' + MONTHS[d.getMonth()];
+  };
+  function showUsage(u) {
+    if (!u || !u.plan) return;
+    usage = u;
+    var q = $('quota');
+    if (u.plan === 'pro') {
+      q.innerHTML = 'الباقة الكاملة: <b>تصاميم بلا حد</b>';
+    } else if (u.left > 0) {
+      q.innerHTML = 'باقي لك <b>' + u.left + ' من ' + u.limit + '</b> تصاميم مجانية هذا الشهر';
+    } else {
+      q.innerHTML = 'تتجدد تصاميمك المجانية في <b>' + dayMonth(u.resets) + '</b>';
+    }
+    q.hidden = false;
+    $('limit').hidden = !(u.plan === 'free' && u.left === 0);
+    $('limit-text').textContent = 'الباقة المجانية فيها ' + u.limit + ' تصاميم كل شهر، وتقدر تحمّل أي تصميم حمّلته قبل من جديد. ' +
+      'للتصاميم بلا حد اشترك في الباقة الكاملة بـ ٤٩ ريال شهريًا، راسلنا على khalid@betakti.com ونفعّلها لك.';
+  }
+  function designKey() {
+    var p = PRODUCTS[state.product] || {};
+    return [p.id || p.name, state.occasion, state.format, state.variant].join('|');
+  }
+  function api(method, body) {
+    var tok = embedded && embedded.auth.getToken();
+    var init = { method: method, headers: { authorization: 'Bearer ' + tok } };
+    if (body) { init.headers['content-type'] = 'application/json'; init.body = JSON.stringify(body); }
+    return fetch('/api/salla/usage', init).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (b) { b._status = res.status; return b; });
+    });
+  }
+  // Resolves true when the download may go ahead. Only a clear "limit" stops
+  // it: a merchant shouldn't lose a design to our server having a bad minute.
+  function mayDownload() {
+    if (!live) return Promise.resolve(true);
+    return api('POST', { key: designKey() }).then(function (b) {
+      if (b._status === 402 && b.error === 'limit') { showUsage(b); return false; }
+      if (b._status === 200) showUsage(b);
+      return true;
+    }, function () { return true; });
+  }
+
   $('dl').onclick = function () {
     var btn = this;
     btn.disabled = true;
+    mayDownload().then(function (ok) {
+      if (!ok) {
+        btn.disabled = false;
+        toast('خلصت تصاميمك المجانية لهذا الشهر', true);
+        $('limit').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        return;
+      }
+      save(btn);
+    });
+  };
+
+  function save(btn) {
     // Draw once more at full size so a half-finished preview is never saved.
     var p = PRODUCTS[state.product];
     Promise.all([fontsReady, loadImg(p.img)]).then(function (r) {
@@ -676,7 +745,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
         toast('حمّلنا التصميم في جهازك');
       }, 'image/png');
     });
-  };
+  }
 
   $('cp').onclick = function () {
     var t = caption();
@@ -725,6 +794,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     PRODUCTS = (d.products || []).map(function (p) {
       var sale = p.sale_price && p.sale_price.amount < p.price.amount ? p.sale_price.amount : null;
       return {
+        id: p.id,
         name: p.name,
         price: sale != null ? sale : p.price.amount,
         was: sale != null ? p.price.amount : null,
@@ -752,7 +822,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     return fetch('/api/salla/data', { headers: { authorization: 'Bearer ' + tok } })
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (body) {
-          if (res.ok) return useLive(body);
+          if (res.ok) {
+            useLive(body);
+            return api('GET').then(function (u) { if (u._status === 200) showUsage(u); }, function () {});
+          }
           if (body.error === 'invalid_session') {
             // The session token is short-lived; ask Salla for a fresh one, once.
             var key = 'betakti-salla-refreshed';

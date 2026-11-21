@@ -1,7 +1,7 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { logEvent, updateStore } from '$lib/salla/store.server';
+import { logEvent, updateStore, type SallaStore } from '$lib/salla/store.server';
 
 /**
  * Webhooks from Salla for the «بطاقتي - تصاميم متجرك» app (App ID 537359223).
@@ -35,6 +35,21 @@ function verifySignature(rawBody: string, header: string | null, secret: string)
     return false;
   }
 }
+
+/**
+ * Subscription and trial events decide the plan (see $lib/salla/plan.server).
+ * The payloads carry no status, so the event name is the status. Addon events
+ * (item_type "addon") don't change the plan. Docs: docs.salla.dev/doc-421413.
+ */
+const SUBSCRIPTION: Record<string, NonNullable<SallaStore['subscription']>['status']> = {
+  'app.subscription.started': 'active',
+  'app.subscription.renewed': 'active',
+  'app.subscription.canceled': 'canceled',
+  'app.subscription.expired': 'expired',
+  'app.trial.started': 'trial',
+  'app.trial.canceled': 'canceled',
+  'app.trial.expired': 'expired'
+};
 
 const CATALOGUE = new Set([
   'product.created',
@@ -96,6 +111,32 @@ export const POST: RequestHandler = async ({ request }) => {
         updated_at: s.updated_at
       }));
       console.log(`[salla] uninstalled by merchant ${merchant}`);
+    } else if (event in SUBSCRIPTION) {
+      if (data.item_type !== 'addon') {
+        const status = SUBSCRIPTION[event];
+        const at = body.created_at ?? new Date().toISOString();
+        await updateStore(merchant, (s) => ({
+          ...s,
+          subscription: {
+            status,
+            plan_name: data.plan_name ? String(data.plan_name) : undefined,
+            end_date: data.end_date ? String(data.end_date) : undefined,
+            event,
+            at
+          }
+        }));
+        console.log(`[salla] ${event} for merchant ${merchant}`);
+      }
+      await logEvent({
+        merchant,
+        event,
+        item_type: data.item_type ?? null,
+        plan_name: data.plan_name ?? null,
+        end_date: data.end_date ?? null,
+        total: data.total ?? null,
+        store_type: data.store_type ?? null,
+        created_at: body.created_at ?? null
+      });
     } else if (CATALOGUE.has(event)) {
       await logEvent({
         merchant,

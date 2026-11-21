@@ -1,5 +1,5 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { adminGet, introspect, SallaError } from '$lib/salla/api.server';
+import { adminGet, merchantFromRequest, SallaError } from '$lib/salla/api.server';
 
 /**
  * `GET /api/salla/data` — what the embedded page needs to design with: the
@@ -144,17 +144,8 @@ const STATUS: Record<SallaError['code'], number> = {
 };
 
 export const GET: RequestHandler = async ({ request }) => {
-  const auth = request.headers.get('authorization') ?? '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  if (!token) return json({ error: 'invalid_session' }, { status: 401 });
-
-  let merchant: number | null;
-  try {
-    merchant = await introspect(token);
-  } catch {
-    return json({ error: 'upstream' }, { status: 502 });
-  }
-  if (!merchant) return json({ error: 'invalid_session' }, { status: 401 });
+  const merchant = await merchantFromRequest(request);
+  if (typeof merchant !== 'number') return json({ error: merchant.error }, { status: merchant.status });
 
   const hit = cache.get(merchant);
   if (hit && Date.now() - hit.at < TTL) return json(hit.data, { headers: { 'cache-control': 'no-store' } });
