@@ -524,6 +524,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     }
   ];
 
+  // The PNG of the current preview, once drawn: { key, blob }.
+  var ready = null;
   var SIZE = { story: [1080, 1920], status: [1080, 1920], square: [1080, 1080] };
   var token = 0;
 
@@ -554,12 +556,19 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     if (!p) { $('dl').disabled = true; $('cp').disabled = true; return; }
     $('dl').disabled = false; $('cp').disabled = false;
     $('story').classList.add('busy');
+    ready = null;
     Promise.all([fontsReady, loadImg(p.img)]).then(function (r) {
       if (mine !== token) return;
       var im = r[1], d = design();
       paint($('big'), state.variant, d, im, 1);
       document.querySelectorAll('#vars canvas').forEach(function (cv, i) { paint(cv, i, design(), im, 0.12); });
       $('story').classList.remove('busy');
+      // The preview is drawn at full size, so its PNG is the file to save.
+      // Made now, so a click can save it straight away (see the download).
+      var key = designKey();
+      try {
+        $('big').toBlob(function (blob) { if (mine === token && blob) ready = { key: key, blob: blob }; }, 'image/png');
+      } catch (e) {}
     });
     fillFields();
   }
@@ -703,33 +712,58 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
       return res.json().catch(function () { return {}; }).then(function (b) { b._status = res.status; return b; });
     });
   }
-  // Resolves true when the download may go ahead. Only a clear "limit" stops
-  // it: a merchant shouldn't lose a design to our server having a bad minute.
-  function mayDownload() {
-    if (!live) return Promise.resolve(true);
-    return api('POST', { key: designKey() }).then(function (b) {
-      if (b._status === 402 && b.error === 'limit') { showUsage(b); return false; }
-      if (b._status === 200) showUsage(b);
-      return true;
-    }, function () { return true; });
+  // The file is saved in the click itself and the server is told after.
+  // Chrome lets a site save one file freely but holds the next ones unless
+  // they come straight from a click; waiting on our server first (it checks
+  // with Salla every time) was enough for Chrome to hold them. The page
+  // already knows this month's count, so it decides alone and the server
+  // still keeps the real count. The designs are drawn here in the browser
+  // anyway, so the server could never stop a determined person.
+  function overLimit(key) {
+    return live && usage && usage.plan === 'free' && usage.left === 0 && (usage.keys || []).indexOf(key) < 0;
+  }
+  function count(key) {
+    if (!live) return;
+    if (usage && usage.plan === 'free' && (usage.keys || []).indexOf(key) < 0) {
+      usage.keys = (usage.keys || []).concat([key]);
+      usage.used += 1;
+      usage.left = Math.max(0, usage.left - 1);
+      showUsage(usage);
+    }
+    api('POST', { key: key }).then(function (b) {
+      if (b._status === 200 || (b._status === 402 && b.error === 'limit')) showUsage(b);
+    }, function () {});
   }
 
   $('dl').onclick = function () {
-    var btn = this;
-    btn.disabled = true;
-    mayDownload().then(function (ok) {
-      if (!ok) {
-        btn.disabled = false;
-        toast('خلصت تصاميمك المجانية لهذا الشهر', true);
-        $('limit').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        return;
-      }
-      save(btn);
-    });
+    var key = designKey();
+    if (overLimit(key)) {
+      showUsage(usage);
+      toast('خلصت تصاميمك المجانية لهذا الشهر', true);
+      $('limit').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+    if (ready && ready.key === key) {
+      saveBlob(ready.blob);
+      toast('حمّلنا التصميم في جهازك');
+    } else {
+      save(this);
+    }
+    count(key);
   };
 
+  function saveBlob(blob) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'betakti-' + state.occasion + '-' + state.format + '-' + (state.variant + 1) + '.png';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+  }
+
+  // Only when the click came before the preview finished: draw it at full
+  // size, so a half-finished preview is never saved.
   function save(btn) {
-    // Draw once more at full size so a half-finished preview is never saved.
+    btn.disabled = true;
     var p = PRODUCTS[state.product];
     Promise.all([fontsReady, loadImg(p.img)]).then(function (r) {
       var cv = document.createElement('canvas');
@@ -737,11 +771,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
       cv.toBlob(function (blob) {
         btn.disabled = false;
         if (!blob) return toast('ما قدرنا نحفظ التصميم. جرّب مرة ثانية.', true);
-        var a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = 'betakti-' + state.occasion + '-' + state.format + '-' + (state.variant + 1) + '.png';
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+        saveBlob(blob);
         toast('حمّلنا التصميم في جهازك');
       }, 'image/png');
     });

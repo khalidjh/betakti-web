@@ -40,6 +40,8 @@ export interface Usage {
   left: number | null;
   /** First day of next month, YYYY-MM-DD: when the free count starts again. */
   resets: string;
+  /** This month's counted designs, so the page knows a re-download is free. */
+  keys: string[];
 }
 
 function nextMonth(month: string): string {
@@ -48,14 +50,16 @@ function nextMonth(month: string): string {
 }
 
 function summarize(s: SallaStore | null, month: string): Usage {
-  const used = s?.usage?.month === month ? s.usage.keys.length : 0;
+  const keys = s?.usage?.month === month ? s.usage.keys : [];
+  const used = keys.length;
   const pro = isPro(s);
   return {
     plan: pro ? 'pro' : 'free',
     used,
     limit: pro ? null : FREE_DESIGNS,
     left: pro ? null : Math.max(0, FREE_DESIGNS - used),
-    resets: nextMonth(month)
+    resets: nextMonth(month),
+    keys
   };
 }
 
