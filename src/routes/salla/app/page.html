@@ -90,6 +90,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .caption{unicode-bidi:plaintext;overflow-wrap:anywhere;margin-top:12px;font-size:13px;line-height:1.8;color:var(--mute);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;white-space:pre-wrap;max-height:140px;overflow:auto}
 .quota{margin-top:10px;font-size:13px;color:var(--mute);text-align:center}
 .quota b{color:var(--ink);font-weight:700}
+.dlhint{margin-top:8px;font-size:12px;line-height:1.7;color:var(--mute);text-align:center}
 .limit{margin-top:12px;border-radius:10px;padding:14px 16px;background:var(--note-bg);color:var(--note-ink);font-size:13px;line-height:1.7}
 .limit b{display:block;font-size:14px;margin-bottom:4px}
 .season{margin-top:16px;border-radius:10px;padding:14px 16px;background:var(--active-bg);border:1px solid var(--line);display:flex;gap:12px;align-items:flex-start}
@@ -161,6 +162,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     <button class="btn p" id="dl"><i class="hgi hgi-stroke hgi-download-04"></i>حمّل التصميم</button>
     <button class="btn s" id="cp"><i class="hgi hgi-stroke hgi-copy-01"></i>انسخ نص المنشور</button>
     <div class="quota" id="quota" hidden></div>
+    <div class="dlhint" id="dlhint" hidden>تحمّل أكثر من تصميم؟ إذا ظهرت لك علامة «تنزيل محظور» في شريط عنوان المتصفح، اضغط عليها واختر السماح دائمًا.</div>
     <div class="limit" id="limit" hidden>
       <b>خلصت تصاميمك المجانية لهذا الشهر</b>
       <span id="limit-text"></span>
@@ -752,7 +754,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     count(key);
   };
 
+  // Inside Salla's dashboard Chrome saves the first download of each page
+  // load and holds the next ones behind an icon in the address bar until the
+  // merchant allows the site once. Nothing in the page can change that, so
+  // after the first save the page says where to look.
   function saveBlob(blob) {
+    if (inSalla) $('dlhint').hidden = false;
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'betakti-' + state.occasion + '-' + state.format + '-' + (state.variant + 1) + '.png';
