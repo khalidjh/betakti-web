@@ -3,11 +3,12 @@
 // while billing happens outside Salla. Run on the server, where stores.json is:
 //
 //   node scripts/salla-plan.mjs                 # list merchants, plan, designs this month
-//   node scripts/salla-plan.mjs <merchant> pro  # full plan, no limit
-//   node scripts/salla-plan.mjs <merchant> free # back to 3 designs a month
+//   node scripts/salla-plan.mjs <merchant> pro   # full plan, no limit
+//   node scripts/salla-plan.mjs <merchant> basic # basic plan, 30 designs a month
+//   node scripts/salla-plan.mjs <merchant> free  # back to 3 designs a month
 //
 // A subscription Salla reports still counts on its own: `free` here only
-// removes the manual switch. Same file and same atomic write as the app.
+// removes the manual switches. Same file and same atomic write as the app.
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -21,15 +22,15 @@ const [merchant, plan] = process.argv.slice(2);
 if (!merchant) {
   for (const s of Object.values(stores)) {
     const used = s.usage?.month === month ? s.usage.keys.length : 0;
-    const sub = s.subscription ? `${s.subscription.status} until ${s.subscription.end_date ?? '?'}` : '-';
+    const sub = s.subscription ? `${s.subscription.status} ${s.subscription.plan_name ?? ''} until ${s.subscription.end_date ?? '?'}` : '-';
     const state = s.uninstalled_at ? 'uninstalled' : s.store_type ?? '';
-    console.log(`${s.merchant}\t${s.manual_pro ? 'manual pro' : 'free'}\tsub: ${sub}\t${used} this month\t${state}`);
+    console.log(`${s.merchant}\t${s.manual_pro ? 'manual pro' : s.manual_plan === 'basic' ? 'manual basic' : 'free'}\tsub: ${sub}\t${used} this month\t${state}`);
   }
   process.exit(0);
 }
 
-if (!['pro', 'free'].includes(plan)) {
-  console.error('usage: salla-plan.mjs <merchant> pro|free');
+if (!['pro', 'basic', 'free'].includes(plan)) {
+  console.error('usage: salla-plan.mjs <merchant> pro|basic|free');
   process.exit(1);
 }
 const s = stores[merchant];
@@ -38,8 +39,9 @@ if (!s) {
   process.exit(1);
 }
 s.manual_pro = plan === 'pro' ? true : undefined;
+s.manual_plan = plan === 'basic' ? 'basic' : undefined;
 s.updated_at = new Date().toISOString();
 const tmp = `${FILE}.${process.pid}.tmp`;
 await writeFile(tmp, JSON.stringify(stores, null, 2), { mode: 0o600 });
 await rename(tmp, FILE);
-console.log(`merchant ${merchant}: ${plan === 'pro' ? 'full plan (manual)' : 'manual switch off'}`);
+console.log(`merchant ${merchant}: ${{ pro: 'full plan (manual)', basic: 'basic plan (manual)', free: 'manual switches off' }[plan]}`);

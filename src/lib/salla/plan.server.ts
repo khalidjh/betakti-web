@@ -1,27 +1,32 @@
 import { getStore, updateStore, type SallaStore } from './store.server';
 
 /**
- * The free plan and the full plan.
+ * Three plans: free (FREE_DESIGNS a month), basic (BASIC_DESIGNS a month, 29
+ * SAR) and pro (no limit, 49 SAR, or 490 a year).
  *
- * Free: FREE_DESIGNS designs a calendar month, Riyadh time. A design counts
- * when it's downloaded; downloading the same design again that month is free,
- * and copying the caption never counts. Full: no limit.
+ * Months are calendar months, Riyadh time. A design counts when it's
+ * downloaded; downloading the same design again that month is free, and
+ * copying the caption never counts.
  *
- * A merchant is on the full plan if it was switched on by hand (the pilot, with
- * billing outside Salla for now) or Salla says their subscription or trial is
- * running. A canceled subscription runs to its end date.
+ * A merchant is on a paid plan if it was switched on by hand (the pilot) or
+ * Salla says their subscription or trial is running. A canceled subscription
+ * runs to its end date. Which paid plan comes from the plan name we gave it in
+ * the Partners portal: a name with «أساسي» or "basic" is basic, any other is pro.
  */
 
 export const FREE_DESIGNS = 3;
+export const BASIC_DESIGNS = 30;
+
+export type Plan = 'free' | 'basic' | 'pro';
+
+const LIMITS: Record<Plan, number | null> = { free: FREE_DESIGNS, basic: BASIC_DESIGNS, pro: null };
 
 /** "2026-11" in Riyadh (UTC+3 all year). */
 export function riyadhMonth(now = Date.now()): string {
   return new Date(now + 3 * 3600_000).toISOString().slice(0, 7);
 }
 
-export function isPro(s: SallaStore | null, now = Date.now()): boolean {
-  if (!s) return false;
-  if (s.manual_pro) return true;
+function subscribed(s: SallaStore, now: number): boolean {
   const sub = s.subscription;
   if (!sub || sub.status === 'expired') return false;
   if (!sub.end_date) return sub.status !== 'canceled';
@@ -33,12 +38,21 @@ export function isPro(s: SallaStore | null, now = Date.now()): boolean {
   return Number.isNaN(end) || end > now;
 }
 
+export function planOf(s: SallaStore | null, now = Date.now()): Plan {
+  if (!s) return 'free';
+  if (s.manual_pro) return 'pro';
+  const sub = subscribed(s, now) ? s.subscription : undefined;
+  const paid = sub ? (/أساسي|اساسي|basic/i.test(sub.plan_name ?? '') ? 'basic' : 'pro') : 'free';
+  // A manual basic switch never takes a merchant below what they pay for.
+  return s.manual_plan === 'basic' && paid === 'free' ? 'basic' : paid;
+}
+
 export interface Usage {
-  plan: 'free' | 'pro';
+  plan: Plan;
   used: number;
   limit: number | null;
   left: number | null;
-  /** First day of next month, YYYY-MM-DD: when the free count starts again. */
+  /** First day of next month, YYYY-MM-DD: when the count starts again. */
   resets: string;
   /** This month's counted designs, so the page knows a re-download is free. */
   keys: string[];
@@ -52,12 +66,13 @@ function nextMonth(month: string): string {
 function summarize(s: SallaStore | null, month: string): Usage {
   const keys = s?.usage?.month === month ? s.usage.keys : [];
   const used = keys.length;
-  const pro = isPro(s);
+  const plan = planOf(s);
+  const limit = LIMITS[plan];
   return {
-    plan: pro ? 'pro' : 'free',
+    plan,
     used,
-    limit: pro ? null : FREE_DESIGNS,
-    left: pro ? null : Math.max(0, FREE_DESIGNS - used),
+    limit,
+    left: limit === null ? null : Math.max(0, limit - used),
     resets: nextMonth(month),
     keys
   };
@@ -68,8 +83,8 @@ export async function usageFor(merchant: number): Promise<Usage> {
 }
 
 /**
- * Record one design download. `allowed` is false when a free merchant has used
- * the month's designs and this is a new one. Goes through the store's write
+ * Record one design download. `allowed` is false when a merchant has used
+ * their plan's designs for the month and this is a new one. Goes through the store's write
  * queue, so two quick clicks can't both take the last free design.
  */
 export async function recordDesign(merchant: number, key: string): Promise<{ allowed: boolean; usage: Usage }> {
@@ -83,7 +98,8 @@ export async function recordDesign(merchant: number, key: string): Promise<{ all
       after = s;
       return s;
     }
-    if (!isPro(s) && keys.length >= FREE_DESIGNS) {
+    const limit = LIMITS[planOf(s)];
+    if (limit !== null && keys.length >= limit) {
       after = s;
       return s;
     }

@@ -164,7 +164,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     <div class="quota" id="quota" hidden></div>
     <div class="dlhint" id="dlhint" hidden>تحمّل أكثر من تصميم؟ إذا ظهرت لك علامة «تنزيل محظور» في شريط عنوان المتصفح، اضغط عليها واختر السماح دائمًا.</div>
     <div class="limit" id="limit" hidden>
-      <b>خلصت تصاميمك المجانية لهذا الشهر</b>
+      <b id="limit-title">خلصت تصاميمك المجانية لهذا الشهر</b>
       <span id="limit-text"></span>
     </div>
     <div class="caption" id="caption"></div>
@@ -678,8 +678,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   });
 
   // ---------------------------------------------------------- free plan ---
-  // Inside Salla every new design downloaded counts against the free plan's
-  // monthly designs; the server keeps the count. The same design again is
+  // Inside Salla every new design downloaded counts against the plan's
+  // monthly designs (free 3, basic 30, pro none); the server keeps the count. The same design again is
   // free, and the caption never counts. Samples outside Salla aren't counted.
   var usage = null;
   var dayMonth = function (ymd) {
@@ -690,17 +690,23 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     if (!u || !u.plan) return;
     usage = u;
     var q = $('quota');
-    if (u.plan === 'pro') {
-      q.innerHTML = 'الباقة الكاملة: <b>تصاميم بلا حد</b>';
+    var free = u.plan === 'free';
+    if (u.limit === null) {
+      q.innerHTML = 'الباقة الاحترافية: <b>تصاميم بلا حد</b>';
     } else if (u.left > 0) {
-      q.innerHTML = 'باقي لك <b>' + u.left + ' من ' + u.limit + '</b> تصاميم مجانية هذا الشهر';
+      q.innerHTML = 'باقي لك <b>' + u.left + ' من ' + u.limit + '</b> ' + (free ? 'تصاميم مجانية' : 'تصميم') + ' هذا الشهر';
     } else {
-      q.innerHTML = 'تتجدد تصاميمك المجانية في <b>' + dayMonth(u.resets) + '</b>';
+      q.innerHTML = 'تتجدد تصاميمك في <b>' + dayMonth(u.resets) + '</b>';
     }
     q.hidden = false;
-    $('limit').hidden = !(u.plan === 'free' && u.left === 0);
-    $('limit-text').textContent = 'الباقة المجانية فيها ' + u.limit + ' تصاميم كل شهر، وتقدر تحمّل أي تصميم حمّلته قبل من جديد. ' +
-      'للتصاميم بلا حد اشترك في الباقة الكاملة بـ ٤٩ ريال شهريًا، راسلنا على khalid@betakti.com ونفعّلها لك.';
+    $('limit').hidden = !(u.limit !== null && u.left === 0);
+    $('limit-title').textContent = free ? 'خلصت تصاميمك المجانية لهذا الشهر' : 'خلصت تصاميم باقتك لهذا الشهر';
+    $('limit-text').textContent = (free
+      ? 'الباقة المجانية فيها ' + u.limit + ' تصاميم كل شهر، وتقدر تحمّل أي تصميم حمّلته قبل من جديد. ' +
+        'الباقة الأساسية فيها ٣٠ تصميم شهريًا بـ ٢٩ ريال، والاحترافية تصاميم بلا حد بـ ٤٩ ريال. '
+      : 'الباقة الأساسية فيها ' + u.limit + ' تصميم كل شهر، وتقدر تحمّل أي تصميم حمّلته قبل من جديد. ' +
+        'الباقة الاحترافية تصاميم بلا حد بـ ٤٩ ريال شهريًا. ') +
+      'تقدر تغيّر باقتك من صفحة التطبيق في متجر تطبيقات سلة.';
   }
   function designKey() {
     var p = PRODUCTS[state.product] || {};
@@ -722,11 +728,11 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   // still keeps the real count. The designs are drawn here in the browser
   // anyway, so the server could never stop a determined person.
   function overLimit(key) {
-    return live && usage && usage.plan === 'free' && usage.left === 0 && (usage.keys || []).indexOf(key) < 0;
+    return live && usage && usage.limit !== null && usage.left === 0 && (usage.keys || []).indexOf(key) < 0;
   }
   function count(key) {
     if (!live) return;
-    if (usage && usage.plan === 'free' && (usage.keys || []).indexOf(key) < 0) {
+    if (usage && usage.limit !== null && (usage.keys || []).indexOf(key) < 0) {
       usage.keys = (usage.keys || []).concat([key]);
       usage.used += 1;
       usage.left = Math.max(0, usage.left - 1);
@@ -741,7 +747,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     var key = designKey();
     if (overLimit(key)) {
       showUsage(usage);
-      toast('خلصت تصاميمك المجانية لهذا الشهر', true);
+      toast($('limit-title').textContent, true);
       $('limit').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       return;
     }

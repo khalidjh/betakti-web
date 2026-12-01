@@ -27,6 +27,8 @@ export interface SallaStore {
   usage?: { month: string; keys: string[] };
   /** Switched on by hand for pilot merchants: `scripts/salla-plan.mjs`. */
   manual_pro?: boolean;
+  /** Basic plan switched on by hand, for testing or a pilot merchant. */
+  manual_plan?: 'basic';
   /** The last subscription or trial state Salla sent us. */
   subscription?: {
     status: 'active' | 'trial' | 'canceled' | 'expired';
