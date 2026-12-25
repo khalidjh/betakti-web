@@ -17,6 +17,8 @@ export interface Invitation {
   card: { src: string; width: number; height: number };
   /** Colours taken from the card, so the envelope belongs to it. */
   tone: { ground: string; paper: string; accent: string };
+  /** The painting behind the envelope and the page. */
+  scene: string;
   templateId: string | null;
   occasion: string;
   acceptsReplies: boolean;
@@ -25,16 +27,17 @@ export interface Invitation {
 
 const SAMPLE: Invitation = {
   id: 'sample',
-  title: 'غبقة رمضانية عند أم خالد',
-  startsAt: '2027-02-21T21:00:00+03:00',
-  dateLine: 'الأحد، ليلة ١٥ رمضان ١٤٤٨',
-  timeLine: 'بعد صلاة التراويح',
-  place: 'حي النرجس، الرياض',
-  mapUrl: 'https://www.google.com/maps/search/?api=1&query=%D8%AD%D9%8A+%D8%A7%D9%84%D9%86%D8%B1%D8%AC%D8%B3+%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6',
+  title: 'زواج ماجد ورهف',
+  startsAt: '2027-01-30T21:00:00+03:00',
+  dateLine: 'السبت، ٢٢ شعبان ١٤٤٨',
+  timeLine: 'الساعة ٩ مساءً',
+  place: 'قصر الضيافة، جدة',
+  mapUrl: 'https://www.google.com/maps/search/?api=1&query=%D8%AC%D8%AF%D8%A9',
   card: { src: '/invite/sample.jpg', width: 1080, height: 1920 },
-  tone: { ground: '#4a100d', paper: '#ecd5a3', accent: '#8f2a1a' },
-  templateId: 'st_261219_rm_ghabga_sadu',
-  occasion: 'ghabga',
+  tone: { ground: '#f0f3ec', paper: '#fcf8ef', accent: '#1f4f4a' },
+  scene: '/invite/garden.jpg',
+  templateId: 'wed_watercolour_olive',
+  occasion: 'wedding',
   acceptsReplies: true,
   isSample: true
 };

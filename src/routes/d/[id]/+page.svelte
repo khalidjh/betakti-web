@@ -7,6 +7,7 @@
   import Minus from 'lucide-svelte/icons/minus';
   import Plus from 'lucide-svelte/icons/plus';
   import { SITE_URL } from '$lib/seo/config';
+  import { tatweel } from '$lib/utils/tatweel';
   import type { ActionData, PageData } from './$types';
 
   const { data, form }: { data: PageData; form: ActionData } = $props();
@@ -40,6 +41,15 @@
   };
 
   const ar = (n: number) => n.toLocaleString('ar-SA-u-nu-arab');
+
+  // The lace on the flap: scallops down both edges of the triangle, each with
+  // an eyelet, and a finer row of eyelets inside them. In a 700 × 340 box.
+  const lace = Array.from({ length: 19 }, (_, i) => {
+    const t = (i + 0.75) / 19.25;
+    const x = 350 * t;
+    const y = 300 * t;
+    return { x, y, ix: x + 13, iy: y - 15 };
+  });
 
   async function open() {
     if (stage !== 'closed') return;
@@ -89,6 +99,8 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preload" href="/fonts/thmanyah/serif-display/thmanyahserifdisplay-Black.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+  <link rel="preload" href="/fonts/thmanyah/sans/thmanyahsans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <noscript><style>.cover { display: none !important; }</style></noscript>
 </svelte:head>
 
@@ -99,6 +111,7 @@
   style:--ground={inv.tone.ground}
   style:--paper={inv.tone.paper}
   style:--accent={inv.tone.accent}
+  style:--scene="url({inv.scene})"
 >
   {#if stage !== 'open'}
     <div class="cover" class:opening={stage === 'opening'}>
@@ -107,11 +120,33 @@
           <span class="back"></span>
           <span class="letter"><img src={inv.card.src} alt="" /></span>
           <span class="pocket"></span>
-          <span class="flap"></span>
+          <span class="flap">
+            <svg viewBox="0 0 700 340">
+              <defs>
+                <linearGradient id="flap-paper" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#fffdf8" />
+                  <stop offset="1" stop-color="#f3ecdf" />
+                </linearGradient>
+                <mask id="flap-lace">
+                  <rect width="700" height="340" fill="#fff" />
+                  {#each lace as { x, y, ix, iy }}
+                    <circle cx={x - 3} cy={y + 4} r="4.6" /><circle cx={703 - x} cy={y + 4} r="4.6" />
+                    <circle cx={ix} cy={iy} r="2.1" /><circle cx={700 - ix} cy={iy} r="2.1" />
+                  {/each}
+                </mask>
+              </defs>
+              <g fill="url(#flap-paper)" mask="url(#flap-lace)">
+                <path d="M0 0H700L362 292Q350 302 338 292Z" />
+                {#each lace as { x, y }}
+                  <circle cx={x} cy={y} r="13.5" /><circle cx={700 - x} cy={y} r="13.5" />
+                {/each}
+              </g>
+            </svg>
+          </span>
           <span class="seal"></span>
         </span>
         <span class="words">
-          <strong>وصلتك دعوة</strong>
+          <strong>{tatweel('وصلتك دعوة', 3)}</strong>
           <span>اضغط على الظرف</span>
         </span>
       </button>
@@ -132,7 +167,7 @@
         <p class="sample">هذي دعوة تجريبية، والرد فيها ما ينحفظ.</p>
       {/if}
 
-      <h1>{inv.title}</h1>
+      <h1 aria-label={inv.title}>{tatweel(inv.title, 3)}</h1>
 
       <dl>
         <div>
@@ -157,13 +192,13 @@
       {#if inv.acceptsReplies}
         <section class="reply" bind:this={reply} aria-live="polite">
           {#if replied}
-            <h2>{replied.answer === 'yes' ? 'وصل ردك، نشوفك على خير' : 'وصل ردك، ونشوفك في مناسبة ثانية'}</h2>
+            <h2>{tatweel(replied.answer === 'yes' ? 'وصل ردك، نشوفك على خير' : 'وصل ردك، ونشوفك في مناسبة ثانية', 2)}</h2>
             <p>
               {replied.name}{#if replied.answer === 'yes'}، العدد: {ar(replied.party)}{/if}
             </p>
             <button type="button" class="quiet" onclick={() => (editing = true)}>غيّر الرد</button>
           {:else}
-            <h2>بتحضر؟</h2>
+            <h2>{tatweel('بتحضر؟', 2)}</h2>
             <form
               method="POST"
               action="?/reply"
@@ -183,8 +218,8 @@
             >
               <fieldset class="choice">
                 <legend class="sr">الرد على الدعوة</legend>
-                <label><input type="radio" name="answer" value="yes" bind:group={answer} required />بحضر</label>
-                <label><input type="radio" name="answer" value="no" bind:group={answer} required />أعتذر</label>
+                <label><input type="radio" name="answer" value="yes" bind:group={answer} required />{tatweel('بحضر', 2)}</label>
+                <label><input type="radio" name="answer" value="no" bind:group={answer} required />{tatweel('أعتذر', 2)}</label>
               </fieldset>
 
               <label class="field" for="guest-name">
@@ -217,7 +252,7 @@
                 </p>
               {/if}
 
-              <button class="send" disabled={sending}>{sending ? 'جاري الإرسال' : 'أرسل الرد'}</button>
+              <button class="send" disabled={sending}>{sending ? 'جاري الإرسال' : tatweel('أرسل الرد', 2)}</button>
               <p class="note">يشوف ردك صاحب الدعوة بس.</p>
             </form>
           {/if}
@@ -227,7 +262,7 @@
       <footer>
         <img src="/brand/icon-192.png" alt="" width="44" height="44" />
         <p>عندك مناسبة؟<br />صمّم دعوتك في بطاقتي.</p>
-        <a href={data.makeYoursUrl}>سوِّ دعوتك</a>
+        <a href={data.makeYoursUrl}>{tatweel('سوِّ دعوتك', 2)}</a>
       </footer>
       <a class="report" href="/contact">بلّغ عن هذي الدعوة</a>
     </div>
@@ -235,26 +270,31 @@
 
   {#if stage === 'open' && inv.acceptsReplies && !replied && !replyInView}
     <div class="bar">
-      <button type="button" class="yes" onclick={() => choose('yes')}>بحضر</button>
-      <button type="button" onclick={() => choose('no')}>أعتذر</button>
+      <button type="button" class="yes" onclick={() => choose('yes')}>{tatweel('بحضر', 2)}</button>
+      <button type="button" onclick={() => choose('no')}>{tatweel('أعتذر', 2)}</button>
     </div>
   {/if}
 </div>
 
 <style>
   .invite {
-    --ink: #1d1512;
-    --soft: #6a5a50;
-    --line: #e4d9cc;
+    --ink: #1f2121;
+    --soft: #5c6661;
+    --line: #dbe1d8;
+    --display: 'Thmanyah Serif Display', 'Dubai', serif;
     --blue: #2d5ff0;
     min-height: 100dvh;
-    background: var(--ground);
     color: var(--ink);
-    font-family: var(--font-sans);
+    font-family: 'Thmanyah Sans', 'Dubai', system-ui, sans-serif;
     font-size: 17px;
     line-height: 1.6;
   }
   .invite :global(*) { box-sizing: border-box; }
+  .invite::before {
+    content: ''; position: fixed; inset: 0; z-index: -1;
+    background: var(--ground) var(--scene) center / cover no-repeat;
+  }
+  .invite { isolation: isolate; }
   .sr {
     position: absolute; width: 1px; height: 1px; overflow: hidden;
     clip-path: inset(50%); white-space: nowrap;
@@ -264,26 +304,27 @@
   .cover {
     position: fixed; inset: 0; z-index: 10;
     display: grid; place-items: center;
-    background: var(--ground);
+    background: var(--ground) var(--scene) center / cover no-repeat;
     overflow: hidden;
   }
   .open {
     display: grid; justify-items: center; gap: 44px;
-    background: none; border: 0; color: var(--paper);
+    background: none; border: 0; color: var(--accent);
     font: inherit; cursor: pointer; padding: 24px;
     -webkit-tap-highlight-color: transparent;
   }
-  .open:focus-visible { outline: 3px solid var(--paper); outline-offset: 8px; border-radius: 12px; }
+  .open:focus-visible { outline: 3px solid var(--accent); outline-offset: 8px; border-radius: 12px; }
   .envelope {
     position: relative; display: block;
     width: min(84vw, 400px); aspect-ratio: 7 / 5;
     perspective: 1100px;
-    filter: drop-shadow(0 22px 26px rgb(0 0 0 / 0.35));
+    filter: drop-shadow(0 16px 22px rgb(52 72 58 / 0.24));
   }
   .envelope > span { position: absolute; display: block; }
   .back {
     inset: 0; border-radius: 6px;
-    background: color-mix(in srgb, var(--paper) 72%, var(--ground));
+    /* Lined with the same garden, seen once the flap lifts. */
+    background: linear-gradient(rgb(60 84 68 / 0.16), rgb(60 84 68 / 0.05)), var(--scene) bottom / cover;
   }
   /* Stacked back to front; once the flap is up it falls behind the letter. */
   .letter { z-index: 1; inset: 5% 6% 6%; overflow: hidden; border-radius: 3px; }
@@ -293,41 +334,29 @@
     z-index: 2; inset: 0; border-radius: 6px;
     background:
       conic-gradient(from 0deg at 50% 54%, transparent 0 126.5deg,
-        color-mix(in srgb, var(--paper) 82%, #000) 126.5deg 127.4deg,
-        color-mix(in srgb, var(--paper) 86%, #fff) 128deg 232deg,
-        color-mix(in srgb, var(--paper) 82%, #000) 232.6deg 233.5deg, transparent 233.5deg),
+        color-mix(in srgb, var(--paper) 88%, #6b6350) 126.5deg 127.4deg,
+        color-mix(in srgb, var(--paper) 60%, #fff) 128deg 232deg,
+        color-mix(in srgb, var(--paper) 88%, #6b6350) 232.6deg 233.5deg, transparent 233.5deg),
       linear-gradient(var(--paper), var(--paper));
     clip-path: polygon(0 0, 50% 54%, 100% 0, 100% 100%, 0 100%);
   }
   .pocket::after {
     content: ''; position: absolute; inset: 0;
-    background: linear-gradient(to top, rgb(0 0 0 / 0.07), transparent 45%);
+    background: linear-gradient(to top, rgb(107 99 80 / 0.12), transparent 50%);
   }
   .flap {
-    z-index: 3; inset: 0 0 auto; height: 60%;
-    background: linear-gradient(to bottom,
-      color-mix(in srgb, var(--paper) 97%, #fff),
-      color-mix(in srgb, var(--paper) 88%, #000));
-    clip-path: polygon(0 0, 100% 0, 53% 96%, 50% 100%, 47% 96%);
-    transform-origin: top;
-    border-radius: 6px 6px 0 0;
+    z-index: 3; inset: 0; transform-origin: top;
+    filter: drop-shadow(0 2px 2.5px rgb(90 80 60 / 0.28));
   }
+  .flap svg { display: block; width: 100%; overflow: visible; }
   .seal {
-    z-index: 4; top: 60%; left: 50%; width: 58px; height: 58px; margin: -36px 0 0 -29px;
-    border-radius: 47% 53% 51% 49% / 52% 48% 53% 47%;
-    background: radial-gradient(circle at 36% 30%,
-      color-mix(in srgb, var(--accent) 72%, #fff), var(--accent) 48%,
-      color-mix(in srgb, var(--accent) 74%, #000));
-    box-shadow: 0 3px 6px rgb(0 0 0 / 0.3);
-  }
-  .seal::after {
-    content: ''; position: absolute; inset: 11px; border-radius: 50%;
-    border: 1.5px solid color-mix(in srgb, var(--accent) 65%, #000);
-    box-shadow: 0 1px 0 color-mix(in srgb, var(--accent) 70%, #fff);
+    z-index: 4; top: 60%; left: 50%; width: 74px; height: 74px; margin: -44px 0 0 -37px;
+    background: url('/invite/seal.webp') center / contain no-repeat;
+    filter: drop-shadow(0 3px 4px rgb(90 50 50 / 0.35));
   }
   .words { display: grid; gap: 4px; text-align: center; transition: opacity 250ms; }
-  .words strong { font-size: 34px; line-height: 1.25; font-weight: 700; }
-  .words span { font-size: 18px; opacity: 0.85; }
+  .words strong { font-family: var(--display); font-size: 42px; line-height: 1.3; font-weight: 900; }
+  .words span { font-size: 19px; }
 
   .opening { animation: leave 450ms 1450ms ease-in forwards; }
   .opening .words { opacity: 0; }
@@ -350,19 +379,20 @@
   }
   .card {
     display: block; width: 100%; height: auto; border-radius: 14px;
-    box-shadow: 0 18px 40px rgb(0 0 0 / 0.35);
+    box-shadow: 0 14px 34px rgb(52 72 58 / 0.22);
   }
   .shown .card { animation: settle 520ms cubic-bezier(0.22, 1, 0.36, 1); }
   @keyframes settle { from { transform: translateY(26px) scale(0.985); } }
   .sheet {
     margin-top: 16px; padding: 24px 20px;
-    background: #fffdf9; border-radius: 14px; outline: 0;
+    background: rgb(255 254 251 / 0.94); border-radius: 14px; outline: 0;
+    box-shadow: 0 10px 28px rgb(52 72 58 / 0.12);
   }
   .sample {
     margin: 0 0 16px; padding: 8px 12px; border-radius: 8px;
-    background: #f4ecdf; font-size: 15px;
+    background: #eef3ea; font-size: 15px;
   }
-  h1 { margin: 0 0 16px; font-size: 26px; line-height: 1.35; font-weight: 700; text-wrap: balance; }
+  h1 { margin: 0 0 16px; font-family: var(--display); font-size: 32px; line-height: 1.35; font-weight: 900; color: var(--accent); text-wrap: balance; }
   dl { margin: 0; display: grid; gap: 14px; }
   dl > div { display: flex; gap: 12px; align-items: flex-start; }
   dt { color: var(--accent); padding-top: 2px; }
@@ -373,11 +403,11 @@
     flex: 1 1 130px; min-height: 48px; padding: 0 8px; white-space: nowrap;
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     border: 1px solid var(--line); border-radius: 12px;
-    color: var(--ink); text-decoration: none; font-weight: 500;
+    color: var(--ink); text-decoration: none; font-weight: 700;
   }
 
   .reply { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--line); }
-  h2 { margin: 0 0 14px; font-size: 21px; font-weight: 700; line-height: 1.4; }
+  h2 { margin: 0 0 14px; font-family: var(--display); font-size: 25px; font-weight: 900; line-height: 1.4; color: var(--accent); }
   .reply p { margin: 0 0 14px; }
   form { display: grid; gap: 18px; }
   .choice { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -386,9 +416,9 @@
     border: 1.5px solid var(--line); border-radius: 12px; font-weight: 700; cursor: pointer;
   }
   .choice input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; }
-  .choice label:has(:checked) { background: var(--ground); border-color: var(--ground); color: #fff; }
-  .choice label:has(:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
-  .field { display: grid; gap: 6px; font-weight: 500; }
+  .choice label:has(:checked) { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .choice label:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .field { display: grid; gap: 6px; font-weight: 700; }
   .field > input:not([type='hidden']) {
     width: 100%; min-height: 50px; padding: 0 14px;
     border: 1.5px solid var(--line); border-radius: 12px;
@@ -404,7 +434,7 @@
   }
   .party button:disabled { opacity: 0.35; cursor: default; }
   .send, .quiet, footer a { min-height: 52px; border-radius: 12px; font: inherit; font-weight: 700; cursor: pointer; }
-  .send { border: 0; background: var(--blue); color: #fff; }
+  .send { border: 0; background: var(--accent); color: #fff; }
   .send:disabled { opacity: 0.6; }
   .quiet { min-height: 44px; padding: 0 18px; background: none; border: 1.5px solid var(--line); color: var(--ink); }
   .reply .problem { margin: 0; color: #b3261e; }
@@ -426,16 +456,16 @@
     position: fixed; inset: auto 0 0; z-index: 5;
     display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
     padding: 12px max(16px, calc(50vw - 224px)) calc(12px + env(safe-area-inset-bottom));
-    background: #fffdf9; box-shadow: 0 -6px 24px rgb(0 0 0 / 0.22);
+    background: #fffefb; box-shadow: 0 -6px 24px rgb(52 72 58 / 0.16);
   }
   .bar button {
     min-height: 52px; border-radius: 12px; font: inherit; font-weight: 700; cursor: pointer;
-    background: none; border: 1.5px solid #cdbfae; color: var(--ink);
+    background: none; border: 1.5px solid #c3cdc2; color: var(--accent);
   }
-  .bar .yes { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .bar .yes { background: var(--accent); border-color: var(--accent); color: #fff; }
 
   .invite a:focus-visible, .invite button:focus-visible, .field input:focus-visible {
-    outline: 3px solid var(--blue); outline-offset: 2px;
+    outline: 3px solid var(--accent); outline-offset: 2px;
   }
 
   @media (prefers-reduced-motion: reduce) {
