@@ -57,6 +57,7 @@ function countTap(ua: string, q: URLSearchParams): void {
         utm_source: q.get('utm_source'),
         utm_medium: q.get('utm_medium'),
         utm_campaign: q.get('utm_campaign'),
+        utm_content: q.get('utm_content'),
         os,
         $process_person_profile: false
       }
@@ -74,6 +75,9 @@ export const GET: RequestHandler = ({ request, url }) => {
   const source = url.searchParams.get('utm_source') ?? 'web';
   const medium = url.searchParams.get('utm_medium') ?? '';
   const campaign = url.searchParams.get('utm_campaign') ?? '';
+  // `t_<template id>` on a sent card. The app reads it back from the install
+  // referrer and opens that same card, so it has to survive the store.
+  const content = (url.searchParams.get('utm_content') ?? '').slice(0, 120);
 
   // An explicit store beats sniffing: someone on a laptop clicking the App
   // Store badge wants the App Store, not the landing page they came from.
@@ -84,7 +88,8 @@ export const GET: RequestHandler = ({ request, url }) => {
     const referrer = new URLSearchParams({
       utm_source: source,
       ...(medium ? { utm_medium: medium } : {}),
-      ...(campaign ? { utm_campaign: campaign } : {})
+      ...(campaign ? { utm_campaign: campaign } : {}),
+      ...(content ? { utm_content: content } : {})
     }).toString();
 
     const play = new URL(PLAY_STORE_URL);
