@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { enhance } from '$app/forms';
   import CalendarDays from 'lucide-svelte/icons/calendar-days';
+  import ChevronDown from 'lucide-svelte/icons/chevron-down';
   import CalendarPlus from 'lucide-svelte/icons/calendar-plus';
   import MapPin from 'lucide-svelte/icons/map-pin';
   import Minus from 'lucide-svelte/icons/minus';
@@ -27,6 +28,14 @@
   let editing = $state(false);
   let replyInView = $state(false);
 
+  /** The full-screen card is under the envelope, ready to take over from it. */
+  let landed = $state(false);
+
+  let cover: HTMLElement | undefined = $state();
+  let envelope: HTMLElement | undefined = $state();
+  let slot: HTMLElement | undefined = $state();
+  let letter: HTMLImageElement | undefined = $state();
+  let card: HTMLImageElement | undefined = $state();
   let details: HTMLElement | undefined = $state();
   let reply: HTMLElement | undefined = $state();
 
@@ -51,16 +60,69 @@
     return { x, y, ix: x + 13, iy: y - 15 };
   });
 
+  const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
   async function open() {
     if (stage !== 'closed') return;
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     stage = 'opening';
-    await new Promise((r) => setTimeout(r, still ? 200 : 1900));
     // A reload brings back the old scroll position; open onto the card.
     window.scrollTo(0, 0);
-    stage = 'open';
+    // On a slow connection, hold the envelope shut rather than pull out a blank.
+    await Promise.race([letter?.decode().catch(() => {}), wait(4000)]);
+    try {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) await wait(200);
+      else await pullOut();
+    } finally {
+      stage = 'open';
+    }
     await tick();
     details?.focus({ preventScroll: true });
+  }
+
+  /**
+   * The seal and flap are CSS. From there the card slides up out of the envelope
+   * while the envelope sinks, until all of it is out and centred, and then it
+   * grows onto the full-screen card waiting underneath.
+   */
+  async function pullOut() {
+    if (!cover || !envelope || !slot || !letter || !card) return;
+    const from = letter.getBoundingClientRect();
+    const env = envelope.getBoundingClientRect();
+    const to = card.getBoundingClientRect();
+    const middle = window.innerHeight / 2;
+
+    const sink = middle + from.height / 2 + 10 - env.top;
+    const rise = middle - (from.top + from.height / 2) - sink;
+    const out = `translate(0, ${rise}px) scale(1)`;
+
+    const slide: KeyframeAnimationOptions = {
+      delay: 650, duration: 1250, easing: 'cubic-bezier(0.5, 0, 0.2, 1)', fill: 'forwards'
+    };
+    envelope.animate([{ transform: 'none' }, { transform: `translateY(${sink}px)` }], slide);
+    await letter.animate([{ transform: 'translate(0, 0) scale(1)' }, { transform: out }], slide).finished;
+    await wait(180);
+
+    // Clear of the envelope now, so it can come in front and grow past its sides.
+    slot.style.clipPath = 'none';
+    slot.style.zIndex = '5';
+    const grow: KeyframeAnimationOptions = {
+      duration: 800, easing: 'cubic-bezier(0.45, 0, 0.15, 1)', fill: 'forwards'
+    };
+    for (const part of envelope.children) {
+      // The seal is already gone, and starting it from 1 would bring it back.
+      if (part === slot || part.className.includes('seal')) continue;
+      part.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, fill: 'forwards' });
+    }
+    const x = to.left + to.width / 2 - (from.left + from.width / 2);
+    const y = to.top + to.height / 2 - (from.top + from.height / 2) - sink;
+    await letter.animate(
+      [{ transform: out }, { transform: `translate(${x}px, ${y}px) scale(${to.width / from.width})` }],
+      grow
+    ).finished;
+
+    landed = true;
+    await tick();
+    await cover.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'forwards' }).finished;
   }
 
   // The page behind the envelope must not scroll under a finger.
@@ -69,6 +131,11 @@
     document.documentElement.style.overflow = 'hidden';
     return () => (document.documentElement.style.overflow = '');
   });
+
+  function showDetails() {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    details?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+  }
 
   function choose(a: 'yes' | 'no') {
     answer = a;
@@ -105,7 +172,7 @@
   <link rel="preload" href="/invite/seal.webp" as="image" fetchpriority="high" />
   <link rel="preload" href="/fonts/thmanyah/serif-display/thmanyahserifdisplay-Black.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="preload" href="/fonts/thmanyah/sans/thmanyahsans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
-  <noscript><style>.cover { display: none !important; }</style></noscript>
+  <noscript><style>.cover { display: none !important; } .full, .full::before, .full::after { opacity: 1 !important; }</style></noscript>
 </svelte:head>
 
 <div
@@ -115,14 +182,18 @@
   style:--ground={inv.tone.ground}
   style:--paper={inv.tone.paper}
   style:--accent={inv.tone.accent}
+  style:--ratio={inv.card.width / inv.card.height}
   style:--scene="url({inv.scene})"
 >
   {#if stage !== 'open'}
-    <div class="cover" class:opening={stage === 'opening'}>
+    <div class="cover" class:opening={stage === 'opening'} bind:this={cover}>
+      <div class="backdrop"></div>
       <button type="button" class="open" onclick={open} aria-label="افتح الدعوة">
-        <span class="envelope" aria-hidden="true">
+        <span class="envelope" aria-hidden="true" bind:this={envelope}>
           <span class="back"></span>
-          <span class="letter"><img src={inv.card.src} alt="" fetchpriority="low" /></span>
+          <span class="slot" bind:this={slot}>
+            <img src={inv.card.src} width={inv.card.width} height={inv.card.height} alt="" fetchpriority="low" bind:this={letter} />
+          </span>
           <span class="pocket"></span>
           <span class="flap">
             <svg viewBox="0 0 700 340">
@@ -157,15 +228,25 @@
     </div>
   {/if}
 
-  <main inert={stage !== 'open' || undefined} class:shown={stage === 'open'}>
-    <img
-      class="card"
-      src={inv.card.src}
-      fetchpriority="low"
-      width={inv.card.width}
-      height={inv.card.height}
-      alt="بطاقة الدعوة: {inv.title}، {inv.dateLine}، {inv.timeLine}{inv.place ? `، ${inv.place}` : ''}"
-    />
+  <main inert={stage !== 'open' || undefined}>
+    <div class="hero">
+      <div class="full" class:shown={landed || stage === 'open'} style:--card="url({inv.card.src})">
+        <img
+          class="card"
+          src={inv.card.src}
+          fetchpriority="low"
+          width={inv.card.width}
+          height={inv.card.height}
+          alt="بطاقة الدعوة: {inv.title}، {inv.dateLine}، {inv.timeLine}{inv.place ? `، ${inv.place}` : ''}"
+          bind:this={card}
+        />
+      </div>
+      {#if stage === 'open'}
+        <button type="button" class="more" class:lifted={inv.acceptsReplies && !replied} onclick={showDetails}>
+          التفاصيل<ChevronDown size={18} />
+        </button>
+      {/if}
+    </div>
 
     <div class="sheet" tabindex="-1" bind:this={details}>
       {#if inv.isSample}
@@ -309,10 +390,14 @@
   .cover {
     position: fixed; inset: 0; z-index: 10;
     display: grid; place-items: center;
-    background: var(--ground) var(--scene) center / cover no-repeat;
     overflow: hidden;
   }
+  .backdrop {
+    position: absolute; inset: 0;
+    background: var(--ground) var(--scene) center / cover no-repeat;
+  }
   .open {
+    position: relative;
     display: grid; justify-items: center; gap: 44px;
     background: none; border: 0; color: var(--accent);
     font: inherit; cursor: pointer; padding: 24px;
@@ -323,17 +408,22 @@
     position: relative; display: block;
     width: min(84vw, 400px); aspect-ratio: 7 / 5;
     perspective: 1100px;
-    filter: drop-shadow(0 16px 22px rgb(52 72 58 / 0.24));
   }
   .envelope > span { position: absolute; display: block; }
   .back {
     inset: 0; border-radius: 6px;
+    box-shadow: 0 16px 34px rgb(52 72 58 / 0.24);
     /* Lined with the same garden, seen once the flap lifts. */
     background: linear-gradient(rgb(60 84 68 / 0.16), rgb(60 84 68 / 0.05)), var(--scene) bottom / cover;
   }
-  /* Stacked back to front; once the flap is up it falls behind the letter. */
-  .letter { z-index: 1; inset: 5% 6% 6%; overflow: hidden; border-radius: 3px; }
-  .letter img { width: 100%; display: block; }
+  /* Stacked back to front; once the flap is up it falls behind the card. The
+     card is taller than the envelope, so what is still inside is cut off at the
+     envelope's foot, and nothing above or beside it is. */
+  .slot { z-index: 1; inset: 5% 6% 4%; clip-path: inset(-300vh -100vw 0); }
+  .slot img {
+    display: block; width: 100%; height: auto; border-radius: 3px;
+    box-shadow: 0 8px 26px rgb(52 72 58 / 0.2); will-change: transform;
+  }
   /* Two side folds and the bottom fold, each a shade apart as paper is. */
   .pocket {
     z-index: 2; inset: 0; border-radius: 6px;
@@ -363,33 +453,49 @@
   .words strong { font-family: var(--display); font-size: 42px; line-height: 1.3; font-weight: 900; }
   .words span { font-size: 19px; }
 
-  .opening { animation: leave 450ms 1450ms ease-in forwards; }
   .opening .words { opacity: 0; }
   .opening .seal { animation: crack 260ms ease-in forwards; }
   .opening .flap { animation: lift 620ms 180ms cubic-bezier(0.45, 0, 0.3, 1) forwards; }
-  .opening .letter { animation: rise 800ms 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
   @keyframes crack { to { transform: scale(1.18); opacity: 0; } }
   @keyframes lift {
     49% { z-index: 3; }
     50% { z-index: 0; }
     to { transform: rotateX(180deg); z-index: 0; }
   }
-  @keyframes rise { to { transform: translateY(-46%); } }
-  @keyframes leave { to { opacity: 0; } }
 
   /* ---- The invitation ---- */
-  main {
-    max-width: 480px; margin: 0 auto;
-    padding: max(20px, env(safe-area-inset-top)) 16px calc(104px + env(safe-area-inset-bottom));
+  main { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
+  /* svh, not dvh: the card must not jump when the phone's address bar folds. */
+  .hero {
+    position: relative; height: 100svh; overflow: hidden;
+    display: grid; place-items: center;
   }
-  .card {
-    display: block; width: 100%; height: auto; border-radius: 14px;
-    box-shadow: 0 14px 34px rgb(52 72 58 / 0.22);
+  .full { position: relative; width: min(100%, 100svh * var(--ratio)); opacity: 0; }
+  .full.shown { opacity: 1; }
+  .card { display: block; width: 100%; height: auto; }
+  /* Phones are taller than the card. Its own art, mirrored at the edge so there
+     is no seam, carries on to the top and bottom of the screen. */
+  .full::before, .full::after {
+    content: ''; position: absolute; inset-inline: 0; height: 100%;
+    background: var(--card) center / 100% 100%;
+    transform: scaleY(-1); opacity: 0;
   }
-  .shown .card { animation: settle 520ms cubic-bezier(0.22, 1, 0.36, 1); }
-  @keyframes settle { from { transform: translateY(26px) scale(0.985); } }
+  .full::before { bottom: calc(100% - 0.5px); }
+  .full::after { top: calc(100% - 0.5px); }
+  .full.shown::before, .full.shown::after { opacity: 1; transition: opacity 500ms ease-out; }
+  .more {
+    position: absolute; bottom: calc(18px + env(safe-area-inset-bottom));
+    display: inline-flex; align-items: center; gap: 6px;
+    min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px;
+    background: rgb(255 254 251 / 0.92); color: var(--accent);
+    box-shadow: 0 4px 14px rgb(52 72 58 / 0.18);
+    font: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+    animation: appear 400ms 900ms both;
+  }
+  .more.lifted { bottom: calc(92px + env(safe-area-inset-bottom)); }
+  @keyframes appear { from { opacity: 0; transform: translateY(10px); } }
   .sheet {
-    margin-top: 16px; padding: 24px 20px;
+    width: min(100% - 32px, 448px); margin: 16px auto 0; padding: 24px 20px; scroll-margin-top: 16px;
     background: rgb(255 254 251 / 0.94); border-radius: 14px; outline: 0;
     box-shadow: 0 10px 28px rgb(52 72 58 / 0.12);
   }
@@ -463,6 +569,8 @@
     padding: 12px max(16px, calc(50vw - 224px)) calc(12px + env(safe-area-inset-bottom));
     background: #fffefb; box-shadow: 0 -6px 24px rgb(52 72 58 / 0.16);
   }
+  .bar { animation: arrive 420ms 700ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  @keyframes arrive { from { transform: translateY(110%); } }
   .bar button {
     min-height: 52px; border-radius: 12px; font: inherit; font-weight: 700; cursor: pointer;
     background: none; border: 1.5px solid #c3cdc2; color: var(--accent);
@@ -474,7 +582,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .opening { animation: leave 180ms forwards; }
-    .opening .flap, .opening .letter, .opening .seal, .shown .card { animation: none; }
+    .opening .flap, .opening .seal, .more, .bar { animation: none; }
+    .full.shown::before, .full.shown::after { transition: none; }
   }
 </style>
