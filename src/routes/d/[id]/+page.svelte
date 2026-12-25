@@ -99,6 +99,10 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
+  <!-- The closed envelope first: these two sit in CSS, so the browser would
+       otherwise find them after the card, which nobody sees yet. -->
+  <link rel="preload" href={inv.scene} as="image" fetchpriority="high" />
+  <link rel="preload" href="/invite/seal.webp" as="image" fetchpriority="high" />
   <link rel="preload" href="/fonts/thmanyah/serif-display/thmanyahserifdisplay-Black.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="preload" href="/fonts/thmanyah/sans/thmanyahsans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <noscript><style>.cover { display: none !important; }</style></noscript>
@@ -118,7 +122,7 @@
       <button type="button" class="open" onclick={open} aria-label="افتح الدعوة">
         <span class="envelope" aria-hidden="true">
           <span class="back"></span>
-          <span class="letter"><img src={inv.card.src} alt="" /></span>
+          <span class="letter"><img src={inv.card.src} alt="" fetchpriority="low" /></span>
           <span class="pocket"></span>
           <span class="flap">
             <svg viewBox="0 0 700 340">
@@ -157,6 +161,7 @@
     <img
       class="card"
       src={inv.card.src}
+      fetchpriority="low"
       width={inv.card.width}
       height={inv.card.height}
       alt="بطاقة الدعوة: {inv.title}، {inv.dateLine}، {inv.timeLine}{inv.place ? `، ${inv.place}` : ''}"
