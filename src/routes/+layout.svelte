@@ -2,7 +2,6 @@
   import '../app.css';
   import type { Snippet } from 'svelte';
   import { navigating, page } from '$app/state';
-  import { initAnalytics } from '$lib/firebase/client';
   import {
     initAnalytics as initPostHog,
     capturePageview
@@ -13,9 +12,15 @@
   }
   const { children }: Props = $props();
 
+  // A guest's invitation: its address is a private key and its page is full of
+  // names, so none of it goes to analytics.
+  const isPrivate = $derived(page.route.id?.startsWith('/d/') ?? false);
+
   $effect(() => {
+    if (isPrivate) return;
     // Browser-only; safe no-op during SSR or when Analytics is unsupported.
-    initAnalytics();
+    // Loaded here so a page that skips analytics never downloads Firebase.
+    import('$lib/firebase/client').then((m) => m.initAnalytics()).catch(() => {});
     initPostHog();
   });
 
@@ -23,7 +28,7 @@
   // a visit would ever be recorded.
   $effect(() => {
     const url = page.url;
-    if (url) capturePageview(url);
+    if (url && !isPrivate) capturePageview(url);
   });
 </script>
 

@@ -92,9 +92,12 @@ export const handle: Handle = async ({ event, resolve }) => {
   }
   setLocale(event.locals.locale, { reload: false });
 
+  // Safari's "get the app" bar would sit on top of somebody's invitation.
+  const isInvitation = event.route.id?.startsWith('/d/') ?? false;
+
   return resolve(event, {
     transformPageChunk: ({ html }) =>
-      html
+      (isInvitation ? html.replace(/<meta name="apple-itunes-app"[^>]*>/, '') : html)
         .replace('%lang%', event.locals.locale)
         .replace('%dir%', event.locals.locale === 'ar' ? 'rtl' : 'ltr')
   });
