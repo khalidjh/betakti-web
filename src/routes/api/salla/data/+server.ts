@@ -26,6 +26,7 @@ interface Product {
   thumbnail?: string;
   images?: { url?: string; main?: boolean }[];
   urls?: { customer?: string };
+  categories?: { name?: string }[];
 }
 
 interface Coupon {
@@ -57,6 +58,8 @@ export interface SallaData {
     sale_price: Money | null;
     image: string | null;
     url: string | null;
+    /** The store's own category names, to tell what kind of product it is. */
+    category: string | null;
   }[];
   coupons: { code: string; type: 'percentage' | 'fixed'; amount: number; currency: string | null }[];
   offers: { name: string; message: string | null; type: string | null; expiry_date: string | null }[];
@@ -110,7 +113,8 @@ async function load(merchant: number): Promise<SallaData> {
         price: p.price,
         sale_price: p.sale_price?.amount ? p.sale_price : null,
         image: image(p),
-        url: p.urls?.customer ?? null
+        url: p.urls?.customer ?? null,
+        category: p.categories?.map((c) => c.name).filter(Boolean).join(' ') || null
       })),
     coupons: coupons
       .filter((c) => !c.status || c.status === 'active')
