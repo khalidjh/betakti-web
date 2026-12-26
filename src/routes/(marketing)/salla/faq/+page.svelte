@@ -16,8 +16,8 @@
     {
       q: t('وش المناسبات والمقاسات المتوفرة؟', 'Which occasions and sizes are there?'),
       a: t(
-        'المناسبات: وصل حديثًا، تخفيض، كود خصم، الجمعة البيضاء، رمضان كريم، عيد مبارك، جمعة مباركة، وتوصيل مجاني. المقاسات: ستوري (1080×1920) ومنشور مربع (1080×1080)، تنفع لانستقرام وسناب وتيك توك وواتساب.',
-        'Occasions: new arrival, sale, coupon code, White Friday, Ramadan, Eid, Jumuah and free shipping. Sizes: story (1080×1920) and square post (1080×1080), for Instagram, Snapchat, TikTok and WhatsApp.'
+        'المناسبات: وصل حديثًا، تخفيض، كود خصم، الجمعة البيضاء، رمضان كريم، عيد مبارك، جمعة مباركة، يوم الأم، العودة للمدارس، تصفية نهاية الموسم، الأكثر مبيعًا، وتوصيل مجاني. المقاسات: ستوري (1080×1920) ومنشور مربع (1080×1080)، تنفع لانستقرام وسناب وتيك توك وواتساب.',
+        'Occasions: new arrival, sale, coupon code, White Friday, Ramadan, Eid, Jumuah, Mother’s Day, back to school, end-of-season clearance, best seller and free shipping. Sizes: story (1080×1920) and square post (1080×1080), for Instagram, Snapchat, TikTok and WhatsApp.'
       )
     },
     {
