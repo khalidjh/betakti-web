@@ -1,4 +1,5 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
+import { sendWelcome } from '$lib/salla/mail.server';
 import { adminGet, merchantFromRequest, SallaError } from '$lib/salla/api.server';
 
 /**
@@ -163,6 +164,7 @@ export const GET: RequestHandler = async ({ request }) => {
   try {
     const data = await load(merchant);
     cache.set(merchant, { at: Date.now(), data });
+    void sendWelcome(merchant); // only if it is still owed
     return json(data, { headers: { 'cache-control': 'no-store' } });
   } catch (e) {
     if (e instanceof SallaError) {

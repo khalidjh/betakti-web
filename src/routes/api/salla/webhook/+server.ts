@@ -1,6 +1,7 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { sendWelcome } from '$lib/salla/mail.server';
 import { logEvent, updateStore, type SallaStore } from '$lib/salla/store.server';
 
 /**
@@ -85,6 +86,8 @@ export const POST: RequestHandler = async ({ request }) => {
     if (event === 'app.store.authorize') {
       await updateStore(merchant, (s) => ({
         ...s,
+        // First time only: Salla sends this event again on every app update.
+        welcome: s.welcome ?? (s.authorized_at ? undefined : 'pending'),
         access_token: String(data.access_token ?? ''),
         refresh_token: String(data.refresh_token ?? ''),
         expires: Number(data.expires) || undefined,
@@ -93,6 +96,8 @@ export const POST: RequestHandler = async ({ request }) => {
         uninstalled_at: undefined
       }));
       console.log(`[salla] authorized merchant ${merchant}`);
+      // Not awaited: Salla wants its answer now, and a failure is retried later.
+      void sendWelcome(merchant);
     } else if (event === 'app.installed') {
       await updateStore(merchant, (s) => ({
         ...s,
@@ -107,6 +112,7 @@ export const POST: RequestHandler = async ({ request }) => {
         merchant,
         installed_at: s.installed_at,
         store_type: s.store_type,
+        welcome: s.welcome,
         uninstalled_at: String(data.uninstallation_date ?? body.created_at ?? new Date().toISOString()),
         updated_at: s.updated_at
       }));

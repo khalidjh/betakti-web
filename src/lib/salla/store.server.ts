@@ -23,6 +23,8 @@ export interface SallaStore {
   expires?: number;
   scope?: string;
   authorized_at?: string;
+  /** The welcome email: 'pending', or when it was sent. See ./mail.server. */
+  welcome?: string;
   /** Designs saved this month (Riyadh time). Keys, so a re-download is free. */
   usage?: { month: string; keys: string[] };
   /** Switched on by hand for pilot merchants: `scripts/salla-plan.mjs`. */
