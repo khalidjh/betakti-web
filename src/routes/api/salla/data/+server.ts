@@ -20,6 +20,8 @@ interface Product {
   id: number;
   name: string;
   price: Money;
+  /** While a sale runs `price` is already the reduced one; this is the price before it. */
+  regular_price?: Money | null;
   sale_price?: Money | null;
   status?: string;
   main_image?: string;
@@ -78,6 +80,11 @@ function image(p: Product): string | null {
   );
 }
 
+function prices(p: Product): { price: Money; sale_price: Money | null } {
+  if (p.regular_price && p.regular_price.amount > p.price.amount) return { price: p.regular_price, sale_price: p.price };
+  return { price: p.price, sale_price: p.sale_price?.amount ? p.sale_price : null };
+}
+
 async function optional<T>(merchant: number, path: string): Promise<T[]> {
   // Coupons and offers are extras: a scope Salla hasn't granted yet shouldn't
   // cost the merchant the product list.
@@ -110,8 +117,7 @@ async function load(merchant: number): Promise<SallaData> {
       .map((p) => ({
         id: p.id,
         name: p.name,
-        price: p.price,
-        sale_price: p.sale_price?.amount ? p.sale_price : null,
+        ...prices(p),
         image: image(p),
         url: p.urls?.customer ?? null,
         category: p.categories?.map((c) => c.name).filter(Boolean).join(' ') || null

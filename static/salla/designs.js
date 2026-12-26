@@ -264,6 +264,38 @@
           return true;
         };
         if (!shade(0.16, 16, 105, 8)) shade(0.1, 9, 165, 2.6);
+        // The wall of a studio: off-white, unevenly lit, with the tall soft shadow
+        // of whoever stands before it. It fades into the background, where a pale
+        // product has an outline: taken only if nearly all of its rim is soft.
+        var G = new Float32Array(N), gy, gx;    // lightness, smoothed 3x3
+        for (gy = 0; gy < h; gy++) for (gx = 0; gx < w; gx++) {
+          var gs = 0, gn = 0;
+          for (var g1 = Math.max(0, gy - 1); g1 <= Math.min(h - 1, gy + 1); g1++) for (var g2 = Math.max(0, gx - 1); g2 <= Math.min(w - 1, gx + 1); g2++) { gs += L(g1 * w + g2); gn++; }
+          G[gy * w + gx] = gs / gn;
+        }
+        var tint = [ch[0] - base, ch[1] - base, ch[2] - base];
+        var wallish = function (q) {
+          var o = q * 4, l = L(q);
+          return l > base * 0.62 && Math.max(Math.abs(d[o] - l - tint[0]), Math.abs(d[o + 1] - l - tint[1]), Math.abs(d[o + 2] - l - tint[2])) < 7;
+        };
+        var steep = function (q) {
+          var a = q % w, b = (q / w) | 0;
+          return Math.max(Math.abs(G[b * w + Math.min(w - 1, a + 2)] - G[b * w + Math.max(0, a - 2)]), Math.abs(G[Math.min(h - 1, b + 2) * w + a] - G[Math.max(0, b - 2) * w + a]));
+        };
+        var tried = new Uint8Array(N);
+        for (var s1 = 0; s1 < N; s1++) {
+          if (out[s1] !== 1 && out[s1] !== 2) continue;
+          near(s1, function (q0) {
+            if (out[q0] || tried[q0] || !wallish(q0) || steep(q0) > 7) return;
+            var g = [q0], rim = 0, soft = 0; tried[q0] = 1;
+            for (var j = 0; j < g.length; j++) near(g[j], function (q) {
+              if (out[q] === 1 || out[q] === 2) { rim++; if (steep(q) < 7) soft++; }
+              else if (!out[q] && !tried[q] && wallish(q) && steep(q) < 7) { tried[q] = 1; g.push(q); }
+            });
+            if (g.length > N * 0.0004 && soft > rim * 0.9) g.forEach(function (q) { out[q] = 3; });
+          });
+        }
+        for (p = 0; p < N; p++) if (out[p] === 3) out[p] = 1;
         // holes: the background seen through a handle or a headband. It must be
         // as plain as the background itself, and big, or it's a white label.
         var seen = new Uint8Array(N), box = 0;
@@ -274,6 +306,16 @@
           for (i = 0; i < reg.length; i++) { if (dist(reg[i]) < 4) flat++; near(reg[i], function (q) { if (!out[q] && !seen[q] && dist(q) < 9) { seen[q] = 1; reg.push(q); } }); }
           if (reg.length > box * 0.035 && flat > reg.length * 0.9) reg.forEach(function (q) { out[q] = 1; });
         }
+        // Specks of wall left standing apart from the product. They'd be measured
+        // as part of it and shrink it on the stage. A loose date or bead has colour.
+        var part = new Uint8Array(N), parts = [], big = 0;
+        for (var s2 = 0; s2 < N; s2++) {
+          if (out[s2] || part[s2]) continue;
+          var pc = [s2], far = 0; part[s2] = 1;
+          for (i = 0; i < pc.length; i++) { far += dist(pc[i]); near(pc[i], function (q) { if (!out[q] && !part[q]) { part[q] = 1; pc.push(q); } }); }
+          parts.push([pc, far / pc.length]); big = Math.max(big, pc.length);
+        }
+        parts.forEach(function (r) { if (r[0].length < big * 0.0008 || (r[0].length < big * 0.06 && r[1] < 45)) r[0].forEach(function (q) { out[q] = 1; }); });
         var kept = 0;
         for (p = 0; p < N; p++) if (!out[p]) kept++;
         if (kept < N * 0.03 || kept > N * 0.93) return none;
