@@ -1,4 +1,4 @@
-import { redirect, type Handle } from '@sveltejs/kit';
+import { error, redirect, type Handle } from '@sveltejs/kit';
 import { adminAuth } from '$lib/firebase/admin';
 import { isLocale, type Locale } from '$lib/i18n';
 import { addLocalePrefix, isAppPath, localeFromPath, stripLocalePrefix } from '$lib/locale-path';
@@ -71,6 +71,17 @@ export const handle: Handle = async ({ event, resolve }) => {
 
   event.locals.user = await loadUser(event.cookies.get('__session'));
   event.locals.locale = negotiateLocale(event);
+
+  // admin/+layout.server.ts guards the pages, but SvelteKit runs form actions
+  // before any layout, never runs layouts for endpoints, and lets a request for
+  // a page's data say which layouts to skip.
+  if (
+    event.route.id?.startsWith('/admin') &&
+    (event.request.method !== 'GET' || event.isDataRequest) &&
+    !event.locals.user?.isAdmin
+  ) {
+    error(404, 'Not found');
+  }
 
   // `/` is a page again. It used to redirect into the guest editor, which
   // meant the most-linked URL on the domain — the one people search for by

@@ -9,6 +9,9 @@ const config = {
     alias: {
       $lib: 'src/lib'
     },
+    // The server always believes it is ORIGIN (betakti.com), so a reply sent from
+    // the invitations' own address would otherwise be refused as cross-site.
+    csrf: { trustedOrigins: ['https://d.betakti.com'] },
     prerender: {
       // `*` keeps crawling the Arabic (root) marketing pages. The /en entries
       // force the English variants of the prerendered marketing pages to be

@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
-import { getInvitation, icsFile } from '$lib/data/invitations';
+import { icsFile } from '$lib/data/invitations';
+import { getInvitation } from '$lib/server/invitations';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params }) => {

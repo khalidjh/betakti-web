@@ -11,6 +11,7 @@
   import Plus from 'lucide-svelte/icons/plus';
   import EnvelopeFlap from '$lib/components/invite/EnvelopeFlap.svelte';
   import { INVITATION_STYLES, invitationStyle } from '$lib/data/invitation-styles';
+  import { REPORT_REASONS } from '$lib/data/invitations';
   import { SITE_URL } from '$lib/seo/config';
   import { tatweel } from '$lib/utils/tatweel';
   import type { ActionData, PageData } from './$types';
@@ -31,9 +32,12 @@
   // svelte-ignore state_referenced_locally
   let stage = $state<Stage>(form ? 'open' : 'closed');
 
-  let answer = $state<'yes' | 'no' | ''>('');
-  let name = $state('');
-  let party = $state(1);
+  // What this guest answered on an earlier visit, ready to be changed.
+  // svelte-ignore state_referenced_locally
+  const earlier = data.reply;
+  let answer = $state<'yes' | 'no' | ''>(earlier?.answer ?? '');
+  let name = $state(earlier?.name ?? '');
+  let party = $state(earlier?.party || 1);
   let sending = $state(false);
   let failed = $state(false);
   let editing = $state(false);
@@ -52,14 +56,29 @@
   let details: HTMLElement | undefined = $state();
   let reply: HTMLElement | undefined = $state();
 
-  const replied = $derived(!editing && form && 'replied' in form ? form.replied : null);
-  const problem = $derived(form && 'problem' in form ? form.problem : null);
+  /**
+   * A tall card nearly fills a phone, and its own art can carry on to the edges.
+   * A square one leaves so much room that the mirror would repeat its words, so
+   * it lies on the envelope's scene instead.
+   */
+  const fills = $derived(inv.card.width / inv.card.height <= 0.6);
+
+  /** Held here, because `form` is replaced when the guest sends a report. */
+  // svelte-ignore state_referenced_locally
+  let saved = $state(form?.replied ?? earlier);
+  const replied = $derived(editing ? null : saved);
+  const problem = $derived(form?.problem ?? null);
+
+  let reporting = $state(false);
+  let reportFailed = $state(false);
 
   const PROBLEMS = {
     closed: 'صاحب الدعوة أقفل الردود.',
     answer: 'اختر «بحضر» أو «أعتذر».',
     name: 'اكتب اسمك عشان يعرفك صاحب الدعوة.',
-    party: 'العدد من ١ إلى ١٠.'
+    party: 'العدد من ١ إلى ١٠.',
+    full: 'الردود وصلت حدها. كلّم صاحب الدعوة مباشرة.',
+    busy: 'وصلتنا محاولات كثيرة من شبكتك. جرّب بعد شوي.'
   };
 
   const ar = (n: number) => n.toLocaleString('ar-SA-u-nu-arab');
@@ -96,6 +115,7 @@
     if (stage !== 'closed') return;
     stage = 'opening';
     picked = styleId;
+    if (!inv.isSample) navigator.sendBeacon(`/d/${inv.id}/opened`);
     // A reload brings back the old scroll position; open onto the card.
     window.scrollTo(0, 0);
     // On a slow connection, hold the envelope shut rather than pull out a blank.
@@ -267,7 +287,7 @@
   {/if}
 
   <main inert={stage !== 'open' || undefined}>
-    <div class="hero">
+    <div class="hero" class:fills>
       <div class="full" class:shown={landed || stage === 'open'} style:--card="url({inv.card.src})">
         <img
           class="card"
@@ -275,7 +295,7 @@
           fetchpriority="low"
           width={inv.card.width}
           height={inv.card.height}
-          alt="بطاقة الدعوة: {inv.title}، {inv.dateLine}، {inv.timeLine}{inv.place ? `، ${inv.place}` : ''}"
+          alt="بطاقة الدعوة: {inv.title}، {data.dateLine}، {data.timeLine}{inv.place ? `، ${inv.place}` : ''}"
           bind:this={card}
         />
       </div>
@@ -299,7 +319,7 @@
       <dl>
         <div>
           <dt><CalendarDays size={22} strokeWidth={1.75} /><span class="sr">الموعد</span></dt>
-          <dd>{inv.dateLine}<small>{inv.timeLine}</small></dd>
+          <dd>{data.dateLine}<small>{data.timeLine}</small></dd>
         </div>
         {#if inv.place}
           <div>
@@ -339,7 +359,10 @@
                     return;
                   }
                   await update({ reset: false, invalidateAll: false });
-                  if (result.type === 'success') editing = false;
+                  if (result.type === 'success') {
+                    saved = (result.data?.replied as typeof saved) ?? null;
+                    editing = false;
+                  }
                 };
               }}
             >
@@ -391,7 +414,38 @@
         <p>عندك مناسبة؟<br />صمّم دعوتك في بطاقتي.</p>
         <a href={data.makeYoursUrl}>{tatweel('سوِّ دعوتك', 2)}</a>
       </footer>
-      <a class="report" href="/contact">بلّغ عن هذي الدعوة</a>
+
+      <details class="report" bind:open={reporting}>
+        <summary>بلّغ عن هذي الدعوة</summary>
+        {#if form?.reported}
+          <p role="status">وصل بلاغك، وبنراجع الدعوة.</p>
+        {:else}
+          <form
+            method="POST"
+            action="?/report"
+            use:enhance={() => {
+              reportFailed = false;
+              return async ({ result, update }) => {
+                if (result.type === 'error') reportFailed = true;
+                else await update({ reset: false, invalidateAll: false });
+              };
+            }}
+          >
+            <fieldset>
+              <legend>وش المشكلة؟</legend>
+              {#each Object.entries(REPORT_REASONS) as [value, label] (value)}
+                <label><input type="radio" name="reason" {value} required />{label}</label>
+              {/each}
+            </fieldset>
+            {#if form?.reportProblem || reportFailed}
+              <p class="problem" role="alert">
+                {form?.reportProblem === 'busy' && !reportFailed ? PROBLEMS.busy : 'ما وصل البلاغ. أرسله مرة ثانية.'}
+              </p>
+            {/if}
+            <button class="quiet">أرسل البلاغ</button>
+          </form>
+        {/if}
+      </details>
     </div>
   </main>
 
@@ -411,6 +465,8 @@
     --display: 'Thmanyah Serif Display', 'Dubai', serif;
     --blue: #2d5ff0;
     min-height: 100dvh;
+    /* The site is dark by default; without this its form controls are too. */
+    color-scheme: light;
     color: var(--ink);
     font-family: 'Thmanyah Sans', 'Dubai', system-ui, sans-serif;
     font-size: 17px;
@@ -544,9 +600,10 @@
   .full { position: relative; width: min(100%, 100svh * var(--ratio)); opacity: 0; }
   .full.shown { opacity: 1; }
   .card { display: block; width: 100%; height: auto; }
+  .hero:not(.fills) .full { box-shadow: 0 10px 40px rgb(20 24 22 / 0.28); }
   /* Phones are taller than the card. Its own art, mirrored at the edge so there
-     is no seam, carries on to the top and bottom of the screen. */
-  .full::before, .full::after {
+     is no seam, carries on to the top and bottom of the screen… */
+  .fills .full::before, .fills .full::after {
     content: ''; position: absolute; inset-inline: 0; height: 100%;
     background: var(--card) center / 100% 100%;
     transform: scaleY(-1); opacity: 0;
@@ -554,7 +611,16 @@
   .full::before { bottom: calc(100% - 0.5px); }
   .full::after { top: calc(100% - 0.5px); }
   .full.shown::before, .full.shown::after { opacity: 1; transition: opacity 500ms ease-out; }
+  /* …and softens away from the edge, in case a word sits close to it. */
+  .fills::before, .fills::after {
+    content: ''; position: absolute; inset-inline: 0; z-index: 1; pointer-events: none;
+    height: max(0px, (100svh - 100vw / var(--ratio)) / 2);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  }
+  .fills::before { top: 0; -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }
+  .fills::after { bottom: 0; -webkit-mask-image: linear-gradient(transparent, #000 22%); mask-image: linear-gradient(transparent, #000 22%); }
   .more {
+    z-index: 2;
     position: absolute; bottom: calc(18px + env(safe-area-inset-bottom));
     display: inline-flex; align-items: center; gap: 6px;
     min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px;
@@ -626,7 +692,7 @@
   .send { border: 0; background: var(--accent); color: #fff; }
   .send:disabled { opacity: 0.6; }
   .quiet { min-height: 44px; padding: 0 18px; background: none; border: 1.5px solid var(--line); color: var(--ink); }
-  .reply .problem { margin: 0; color: #b3261e; }
+  .problem { margin: 0; color: #b3261e; }
   .reply .note { margin: -8px 0 0; text-align: center; font-size: 15px; color: var(--soft); }
 
   footer {
@@ -639,7 +705,15 @@
     display: inline-flex; align-items: center; justify-content: center; padding: 0 20px;
     border: 1.5px solid var(--blue); color: var(--blue); text-decoration: none;
   }
-  .report { display: inline-block; margin-top: 12px; padding: 10px 0; font-size: 14px; color: var(--soft); }
+  .report { margin-top: 12px; font-size: 15px; color: var(--soft); }
+  .report summary { width: fit-content; padding: 10px 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; list-style: none; }
+  .report summary::-webkit-details-marker { display: none; }
+  .report form { display: grid; gap: 12px; justify-items: start; padding: 4px 0 16px; }
+  .report fieldset { border: 0; margin: 0; padding: 0; }
+  .report legend { padding: 0; font-weight: 700; color: var(--ink); }
+  .report label { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--ink); }
+  .report input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+  .report p { margin: 0; padding-bottom: 16px; }
 
   .bar {
     position: fixed; inset: auto 0 0; z-index: 5;

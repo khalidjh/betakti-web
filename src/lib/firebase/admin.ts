@@ -1,6 +1,8 @@
 import { cert, getApps, initializeApp, type App } from 'firebase-admin/app';
 import { getAuth, type Auth } from 'firebase-admin/auth';
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
+import { env } from '$env/dynamic/public';
 import {
   FIREBASE_ADMIN_PROJECT_ID,
   FIREBASE_ADMIN_CLIENT_EMAIL,
@@ -28,3 +30,5 @@ function getAdminApp(): App {
 
 export const adminAuth = (): Auth => getAuth(getAdminApp());
 export const adminDb = (): Firestore => getFirestore(getAdminApp());
+export const adminBucket = () =>
+  getStorage(getAdminApp()).bucket(env.PUBLIC_FIREBASE_STORAGE_BUCKET);

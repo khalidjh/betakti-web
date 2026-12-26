@@ -7,7 +7,10 @@
   }
   const { children }: Props = $props();
 
-  const navItems = [{ href: '/admin/backgrounds', label: 'Backgrounds' }] as const;
+  const navItems = [
+    { href: '/admin/backgrounds', label: 'Backgrounds' },
+    { href: '/admin/invitations', label: 'Reported invitations' }
+  ] as const;
 </script>
 
 <div class="min-h-dvh flex flex-col">
