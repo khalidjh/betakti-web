@@ -15,10 +15,8 @@ export interface Invitation {
   place: string | null;
   mapUrl: string | null;
   card: { src: string; width: number; height: number };
-  /** Colours taken from the card, so the envelope belongs to it. */
-  tone: { ground: string; paper: string; accent: string };
-  /** The painting behind the envelope and the page. */
-  scene: string;
+  /** The envelope the host picked, an id from `invitation-styles.ts`. */
+  style: string;
   templateId: string | null;
   occasion: string;
   acceptsReplies: boolean;
@@ -34,8 +32,7 @@ const SAMPLE: Invitation = {
   place: 'قصر الضيافة، جدة',
   mapUrl: 'https://www.google.com/maps/search/?api=1&query=%D8%AC%D8%AF%D8%A9',
   card: { src: '/invite/sample.webp', width: 1080, height: 1920 },
-  tone: { ground: '#f0f3ec', paper: '#fcf8ef', accent: '#1f4f4a' },
-  scene: '/invite/garden.webp',
+  style: 'garden',
   templateId: 'wed_watercolour_olive',
   occasion: 'wedding',
   acceptsReplies: true,

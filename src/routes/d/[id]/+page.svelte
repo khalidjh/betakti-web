@@ -1,18 +1,29 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { fade } from 'svelte/transition';
   import { enhance } from '$app/forms';
+  import { replaceState } from '$app/navigation';
   import CalendarDays from 'lucide-svelte/icons/calendar-days';
   import ChevronDown from 'lucide-svelte/icons/chevron-down';
   import CalendarPlus from 'lucide-svelte/icons/calendar-plus';
   import MapPin from 'lucide-svelte/icons/map-pin';
   import Minus from 'lucide-svelte/icons/minus';
   import Plus from 'lucide-svelte/icons/plus';
+  import EnvelopeFlap from '$lib/components/invite/EnvelopeFlap.svelte';
+  import { INVITATION_STYLES, invitationStyle } from '$lib/data/invitation-styles';
   import { SITE_URL } from '$lib/seo/config';
   import { tatweel } from '$lib/utils/tatweel';
   import type { ActionData, PageData } from './$types';
 
   const { data, form }: { data: PageData; form: ActionData } = $props();
   const inv = $derived(data.invitation);
+
+  /** What the picker has marked, and what is drawn once its pictures are here. */
+  // svelte-ignore state_referenced_locally
+  let picked = $state(data.style);
+  // svelte-ignore state_referenced_locally
+  let styleId = $state(data.style);
+  const style = $derived(invitationStyle(styleId));
 
   type Stage = 'closed' | 'opening' | 'open';
   // Without JavaScript the envelope is never drawn over the card (see
@@ -32,6 +43,7 @@
   let landed = $state(false);
 
   let cover: HTMLElement | undefined = $state();
+  let opener: HTMLButtonElement | undefined = $state();
   let envelope: HTMLElement | undefined = $state();
   let slot: HTMLElement | undefined = $state();
   let letter: HTMLImageElement | undefined = $state();
@@ -51,20 +63,38 @@
 
   const ar = (n: number) => n.toLocaleString('ar-SA-u-nu-arab');
 
-  // The lace on the flap: scallops down both edges of the triangle, each with
-  // an eyelet, and a finer row of eyelets inside them. In a 700 × 340 box.
-  const lace = Array.from({ length: 19 }, (_, i) => {
-    const t = (i + 0.75) / 19.25;
-    const x = 350 * t;
-    const y = 300 * t;
-    return { x, y, ix: x + 13, iy: y - 15 };
-  });
-
   const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+  const loaded = (src: string) => {
+    const img = new Image();
+    img.src = src;
+    return img.decode().catch(() => {});
+  };
+
+  async function wear(id: string) {
+    const next = invitationStyle(id);
+    // Swap once both pictures are here, so the old envelope never sits on a
+    // blank page; a slow connection gets the colours first.
+    await Promise.race([Promise.all([loaded(next.scene), loaded(next.seal)]), wait(2500)]);
+    // A later choice may have overtaken this one, or the envelope been opened.
+    if (picked !== id || stage !== 'closed') return;
+    styleId = id;
+    replaceState(`?style=${id}`, {});
+  }
+
+  /** Back to the closed envelope, to try another style. */
+  async function close() {
+    landed = false;
+    stage = 'closed';
+    window.scrollTo(0, 0);
+    await tick();
+    opener?.focus({ preventScroll: true });
+  }
 
   async function open() {
     if (stage !== 'closed') return;
     stage = 'opening';
+    picked = styleId;
     // A reload brings back the old scroll position; open onto the card.
     window.scrollTo(0, 0);
     // On a slow connection, hold the envelope shut rather than pull out a blank.
@@ -161,15 +191,15 @@
   <meta name="description" content="اضغط عشان تفتحها" />
   <meta property="og:title" content="وصلتك دعوة" />
   <meta property="og:description" content="اضغط عشان تفتحها" />
-  <meta property="og:image" content="{SITE_URL}/invite/preview.jpg" />
+  <meta property="og:image" content="{SITE_URL}{style.preview}" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
   <!-- The closed envelope first: these two sit in CSS, so the browser would
        otherwise find them after the card, which nobody sees yet. -->
-  <link rel="preload" href={inv.scene} as="image" fetchpriority="high" />
-  <link rel="preload" href="/invite/seal.webp" as="image" fetchpriority="high" />
+  <link rel="preload" href={invitationStyle(data.style).scene} as="image" fetchpriority="high" />
+  <link rel="preload" href={invitationStyle(data.style).seal} as="image" fetchpriority="high" />
   <link rel="preload" href="/fonts/thmanyah/serif-display/thmanyahserifdisplay-Black.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="preload" href="/fonts/thmanyah/sans/thmanyahsans-Regular.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <noscript><style>.cover { display: none !important; } .full, .full::before, .full::after { opacity: 1 !important; }</style></noscript>
@@ -179,16 +209,22 @@
   class="invite"
   dir="rtl"
   lang="ar"
-  style:--ground={inv.tone.ground}
-  style:--paper={inv.tone.paper}
-  style:--accent={inv.tone.accent}
+  style:--ground={style.ground}
+  style:--paper={style.paper}
+  style:--fold={style.fold}
+  style:--crease={style.crease}
+  style:--accent={style.accent}
+  style:--on-scene={style.onScene}
   style:--ratio={inv.card.width / inv.card.height}
-  style:--scene="url({inv.scene})"
+  style:--scene="url({style.scene})"
+  style:--seal="url({style.seal})"
 >
   {#if stage !== 'open'}
     <div class="cover" class:opening={stage === 'opening'} bind:this={cover}>
-      <div class="backdrop"></div>
-      <button type="button" class="open" onclick={open} aria-label="افتح الدعوة">
+      {#key style.id}
+        <div class="backdrop" style:background-image="url({style.scene})" in:fade={{ duration: 350 }} out:fade={{ delay: 350, duration: 0 }}></div>
+      {/key}
+      <button type="button" class="open" onclick={open} bind:this={opener} aria-label="افتح الدعوة">
         <span class="envelope" aria-hidden="true" bind:this={envelope}>
           <span class="back"></span>
           <span class="slot" bind:this={slot}>
@@ -196,27 +232,7 @@
           </span>
           <span class="pocket"></span>
           <span class="flap">
-            <svg viewBox="0 0 700 340">
-              <defs>
-                <linearGradient id="flap-paper" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stop-color="#fffdf8" />
-                  <stop offset="1" stop-color="#f3ecdf" />
-                </linearGradient>
-                <mask id="flap-lace">
-                  <rect width="700" height="340" fill="#fff" />
-                  {#each lace as { x, y, ix, iy }}
-                    <circle cx={x - 3} cy={y + 4} r="4.6" /><circle cx={703 - x} cy={y + 4} r="4.6" />
-                    <circle cx={ix} cy={iy} r="2.1" /><circle cx={700 - ix} cy={iy} r="2.1" />
-                  {/each}
-                </mask>
-              </defs>
-              <g fill="url(#flap-paper)" mask="url(#flap-lace)">
-                <path d="M0 0H700L362 292Q350 302 338 292Z" />
-                {#each lace as { x, y }}
-                  <circle cx={x} cy={y} r="13.5" /><circle cx={700 - x} cy={y} r="13.5" />
-                {/each}
-              </g>
-            </svg>
+            <EnvelopeFlap flap={style.flap} />
           </span>
           <span class="seal"></span>
         </span>
@@ -225,6 +241,18 @@
           <span>اضغط على الظرف</span>
         </span>
       </button>
+      {#if inv.isSample}
+        <fieldset class="styles">
+          <legend>اختر شكل الظرف</legend>
+          {#each INVITATION_STYLES as s (s.id)}
+            <label>
+              <input type="radio" name="style" value={s.id} bind:group={picked} onchange={() => wear(s.id)} />
+              <span class="swatch" style:background-image="url({s.seal})" style:background-color={s.paper}></span>
+              {s.name}
+            </label>
+          {/each}
+        </fieldset>
+      {/if}
     </div>
   {/if}
 
@@ -250,7 +278,10 @@
 
     <div class="sheet" tabindex="-1" bind:this={details}>
       {#if inv.isSample}
-        <p class="sample">هذي دعوة تجريبية، والرد فيها ما ينحفظ.</p>
+        <div class="sample">
+          <p>هذي دعوة تجريبية، والرد فيها ما ينحفظ.</p>
+          <button type="button" onclick={close}>جرّب ظرف ثاني</button>
+        </div>
       {/if}
 
       <h1 aria-label={inv.title}>{tatweel(inv.title, 3)}</h1>
@@ -287,7 +318,7 @@
             <h2>{tatweel('بتحضر؟', 2)}</h2>
             <form
               method="POST"
-              action="?/reply"
+              action="?/reply{inv.isSample ? `&style=${style.id}` : ''}"
               use:enhance={() => {
                 sending = true;
                 failed = false;
@@ -366,7 +397,7 @@
   .invite {
     --ink: #1f2121;
     --soft: #5c6661;
-    --line: #dbe1d8;
+    --line: color-mix(in srgb, var(--accent) 16%, #fff);
     --display: 'Thmanyah Serif Display', 'Dubai', serif;
     --blue: #2d5ff0;
     min-height: 100dvh;
@@ -389,21 +420,21 @@
   /* ---- The envelope ---- */
   .cover {
     position: fixed; inset: 0; z-index: 10;
-    display: grid; place-items: center;
+    display: grid; grid-template-rows: 1fr auto; place-items: center;
     overflow: hidden;
   }
   .backdrop {
     position: absolute; inset: 0;
-    background: var(--ground) var(--scene) center / cover no-repeat;
+    background: center / cover no-repeat;
   }
   .open {
     position: relative;
     display: grid; justify-items: center; gap: 44px;
-    background: none; border: 0; color: var(--accent);
+    background: none; border: 0; color: var(--on-scene);
     font: inherit; cursor: pointer; padding: 24px;
     -webkit-tap-highlight-color: transparent;
   }
-  .open:focus-visible { outline: 3px solid var(--accent); outline-offset: 8px; border-radius: 12px; }
+  .open:focus-visible { outline: 3px solid var(--on-scene); outline-offset: 8px; border-radius: 12px; }
   .envelope {
     position: relative; display: block;
     width: min(84vw, 400px); aspect-ratio: 7 / 5;
@@ -413,7 +444,7 @@
   .back {
     inset: 0; border-radius: 6px;
     box-shadow: 0 16px 34px rgb(52 72 58 / 0.24);
-    /* Lined with the same garden, seen once the flap lifts. */
+    /* Lined with the same scene, seen once the flap lifts. */
     background: linear-gradient(rgb(60 84 68 / 0.16), rgb(60 84 68 / 0.05)), var(--scene) bottom / cover;
   }
   /* Stacked back to front; once the flap is up it falls behind the card. The
@@ -429,9 +460,8 @@
     z-index: 2; inset: 0; border-radius: 6px;
     background:
       conic-gradient(from 0deg at 50% 54%, transparent 0 126.5deg,
-        color-mix(in srgb, var(--paper) 88%, #6b6350) 126.5deg 127.4deg,
-        color-mix(in srgb, var(--paper) 60%, #fff) 128deg 232deg,
-        color-mix(in srgb, var(--paper) 88%, #6b6350) 232.6deg 233.5deg, transparent 233.5deg),
+        var(--crease) 126.5deg 127.4deg, var(--fold) 128deg 232deg,
+        var(--crease) 232.6deg 233.5deg, transparent 233.5deg),
       linear-gradient(var(--paper), var(--paper));
     clip-path: polygon(0 0, 50% 54%, 100% 0, 100% 100%, 0 100%);
   }
@@ -443,17 +473,40 @@
     z-index: 3; inset: 0; transform-origin: top;
     filter: drop-shadow(0 2px 2.5px rgb(90 80 60 / 0.28));
   }
-  .flap svg { display: block; width: 100%; overflow: visible; }
+  .flap :global(svg) { display: block; width: 100%; overflow: visible; }
   .seal {
     z-index: 4; top: 60%; left: 50%; width: 74px; height: 74px; margin: -44px 0 0 -37px;
-    background: url('/invite/seal.webp') center / contain no-repeat;
+    background: var(--seal) center / contain no-repeat;
     filter: drop-shadow(0 3px 4px rgb(90 50 50 / 0.35));
   }
   .words { display: grid; gap: 4px; text-align: center; transition: opacity 250ms; }
   .words strong { font-family: var(--display); font-size: 42px; line-height: 1.3; font-weight: 900; }
   .words span { font-size: 19px; }
 
-  .opening .words { opacity: 0; }
+  .styles {
+    position: relative; min-width: 0; border: 0; border-radius: 16px;
+    margin: 0 0 calc(14px + env(safe-area-inset-bottom)); padding: 0 10px 8px;
+    background: color-mix(in srgb, var(--ground) 86%, transparent);
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 0 4px; width: min(100% - 16px, 316px);
+    transition: opacity 250ms;
+  }
+  .styles legend { float: inline-start; flex: 0 0 100%; padding: 8px 12px 10px; text-align: center; color: var(--on-scene); font-size: 16px; }
+  .styles label {
+    position: relative; display: grid; justify-items: center; gap: 4px; width: 68px;
+    color: var(--on-scene); font-size: 15px; line-height: 1.4; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .styles input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+  .swatch {
+    width: 52px; height: 52px; border-radius: 50%;
+    background: center / 38px no-repeat; box-shadow: 0 3px 8px rgb(30 34 40 / 0.22);
+  }
+  .styles label:has(:checked) { font-weight: 700; }
+  .styles :checked + .swatch { outline: 3px solid var(--on-scene); outline-offset: 2px; }
+  .styles label:has(:focus-visible) { outline: 2px dashed var(--on-scene); outline-offset: 4px; border-radius: 8px; }
+
+  .opening .words, .opening .styles { opacity: 0; }
+  .opening .styles { pointer-events: none; }
   .opening .seal { animation: crack 260ms ease-in forwards; }
   .opening .flap { animation: lift 620ms 180ms cubic-bezier(0.45, 0, 0.3, 1) forwards; }
   @keyframes crack { to { transform: scale(1.18); opacity: 0; } }
@@ -496,12 +549,19 @@
   @keyframes appear { from { opacity: 0; transform: translateY(10px); } }
   .sheet {
     width: min(100% - 32px, 448px); margin: 16px auto 0; padding: 24px 20px; scroll-margin-top: 16px;
-    background: rgb(255 254 251 / 0.94); border-radius: 14px; outline: 0;
+    background: #fffefb; border-radius: 14px; outline: 0;
     box-shadow: 0 10px 28px rgb(52 72 58 / 0.12);
   }
   .sample {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px;
     margin: 0 0 16px; padding: 8px 12px; border-radius: 8px;
-    background: #eef3ea; font-size: 15px;
+    background: color-mix(in srgb, var(--accent) 8%, #fff); font-size: 15px;
+  }
+  .sample p { margin: 0; flex: 1 1 200px; }
+  .sample button {
+    min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer;
+    color: var(--accent); font: inherit; font-weight: 700;
+    text-decoration: underline; text-underline-offset: 4px;
   }
   h1 { margin: 0 0 16px; font-family: var(--display); font-size: 32px; line-height: 1.35; font-weight: 900; color: var(--accent); text-wrap: balance; }
   dl { margin: 0; display: grid; gap: 14px; }
@@ -573,12 +633,17 @@
   @keyframes arrive { from { transform: translateY(110%); } }
   .bar button {
     min-height: 52px; border-radius: 12px; font: inherit; font-weight: 700; cursor: pointer;
-    background: none; border: 1.5px solid #c3cdc2; color: var(--accent);
+    background: none; border: 1.5px solid color-mix(in srgb, var(--accent) 30%, #fff); color: var(--accent);
   }
   .bar .yes { background: var(--accent); border-color: var(--accent); color: #fff; }
 
   .invite a:focus-visible, .invite button:focus-visible, .field input:focus-visible {
     outline: 3px solid var(--accent); outline-offset: 2px;
+  }
+
+  /* A wide window sees only a strip of the scene: the foot has the most in it. */
+  @media (min-aspect-ratio: 1 / 1) {
+    .backdrop, .invite::before { background-position: bottom; }
   }
 
   @media (prefers-reduced-motion: reduce) {

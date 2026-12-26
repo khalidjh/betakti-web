@@ -1,4 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
+import { invitationStyle } from '$lib/data/invitation-styles';
 import { getInvitation, googleCalendarUrl } from '$lib/data/invitations';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -7,7 +8,7 @@ export const prerender = false;
 const MAX_NAME = 40;
 const MAX_PARTY = 10;
 
-export const load: PageServerLoad = async ({ params, request, setHeaders }) => {
+export const load: PageServerLoad = async ({ params, request, setHeaders, url }) => {
   const inv = await getInvitation(params.id);
   if (!inv) error(404, 'Not found');
 
@@ -32,6 +33,9 @@ export const load: PageServerLoad = async ({ params, request, setHeaders }) => {
 
   return {
     invitation: inv,
+    // Only the sample can be dressed from the address. In a real invitation the
+    // envelope is the host's choice, not the guest's.
+    style: invitationStyle((inv.isSample && url.searchParams.get('style')) || inv.style).id,
     calendarUrl: android ? googleCalendarUrl(inv) : `/d/${inv.id}/event.ics`,
     makeYoursUrl: `/get?${get}`
   };
