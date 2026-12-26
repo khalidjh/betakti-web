@@ -29,6 +29,13 @@
     const a = (i + 1.5) * STEP;
     return `M${at(a + 5, -28)}L${at(a + STEP / 2, -13)}L${at(a + STEP - 5, -28)}Z`;
   }).join('');
+
+  /** A line along the edge, this far inside it, and a row of short ticks. */
+  const inside = (d: number) => `M${at(d * 1.2 + 3, -d)}L${at(440, -d)}`;
+  const ticks = Array.from({ length: 30 }, (_, i) => {
+    const a = 46 + i * 13;
+    return `M${at(a, -17)}L${at(a, i % 3 ? -24 : -31)}`;
+  }).join('');
 </script>
 
 {#snippet both(d: string)}
@@ -72,6 +79,19 @@
 
   {#if flap.edge === 'sawtooth'}
     <g fill="#b0532a">{@render both(openings)}</g>
+  {:else if flap.edge === 'stitch'}
+    <g fill="none" stroke="#fbf1de" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="13 10">
+      {@render both(inside(15))}
+    </g>
+  {:else if flap.edge === 'band'}
+    <g fill="none" stroke="#2350b8" stroke-width="13">{@render both(inside(13))}</g>
+    <g fill="none" stroke="#f0bf2b" stroke-width="4">{@render both(inside(28))}</g>
+  {:else if flap.edge === 'deco'}
+    <g fill="none" stroke="#1d1b18">
+      <g stroke-width="7">{@render both(inside(4))}</g>
+      <g stroke-width="2.4">{@render both(ticks)}{@render both(inside(38))}</g>
+    </g>
+    <g fill="none" stroke="#b98f45" stroke-width="3">{@render both(inside(12))}</g>
   {:else if flap.edge === 'gilt'}
     <g fill="none" stroke="url(#{id}-gilt)">
       <path d="M2 1L338 291Q350 301 362 291L698 1" stroke-width="6" />

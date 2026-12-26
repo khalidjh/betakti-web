@@ -45,6 +45,7 @@
   let cover: HTMLElement | undefined = $state();
   let opener: HTMLButtonElement | undefined = $state();
   let envelope: HTMLElement | undefined = $state();
+  let row: HTMLElement | undefined = $state();
   let slot: HTMLElement | undefined = $state();
   let letter: HTMLImageElement | undefined = $state();
   let card: HTMLImageElement | undefined = $state();
@@ -162,6 +163,12 @@
     return () => (document.documentElement.style.overflow = '');
   });
 
+  // More styles than fit on a phone: keep the marked one in view.
+  $effect(() => {
+    const mark = row?.querySelector<HTMLElement>(`label:has([value='${picked}'])`);
+    if (row && mark) row.scrollTo({ left: mark.offsetLeft - (row.clientWidth - mark.offsetWidth) / 2 });
+  });
+
   function showDetails() {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     details?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
@@ -215,6 +222,7 @@
   style:--crease={style.crease}
   style:--accent={style.accent}
   style:--on-scene={style.onScene}
+  style:--wide={style.wide}
   style:--ratio={inv.card.width / inv.card.height}
   style:--scene="url({style.scene})"
   style:--seal="url({style.seal})"
@@ -244,13 +252,15 @@
       {#if inv.isSample}
         <fieldset class="styles">
           <legend>اختر شكل الظرف</legend>
-          {#each INVITATION_STYLES as s (s.id)}
-            <label>
-              <input type="radio" name="style" value={s.id} bind:group={picked} onchange={() => wear(s.id)} />
-              <span class="swatch" style:background-image="url({s.seal})" style:background-color={s.paper}></span>
-              {s.name}
-            </label>
-          {/each}
+          <div class="row" bind:this={row}>
+            {#each INVITATION_STYLES as s (s.id)}
+              <label>
+                <input type="radio" name="style" value={s.id} bind:group={picked} onchange={() => wear(s.id)} />
+                <span class="swatch" style:background-image="url({s.seal})" style:background-color={s.paper}></span>
+                {s.name}
+              </label>
+            {/each}
+          </div>
         </fieldset>
       {/if}
     </div>
@@ -485,14 +495,22 @@
 
   .styles {
     position: relative; min-width: 0; border: 0; border-radius: 16px;
-    margin: 0 0 calc(14px + env(safe-area-inset-bottom)); padding: 0 10px 8px;
+    margin: 0 0 calc(14px + env(safe-area-inset-bottom)); padding: 0 0 4px;
     background: color-mix(in srgb, var(--ground) 86%, transparent);
-    display: flex; flex-wrap: wrap; justify-content: center; gap: 0 4px; width: min(100% - 16px, 316px);
+    width: min(100% - 16px, 724px); overflow: hidden;
     transition: opacity 250ms;
   }
-  .styles legend { float: inline-start; flex: 0 0 100%; padding: 8px 12px 10px; text-align: center; color: var(--on-scene); font-size: 16px; }
+  .row {
+    position: relative; clear: both; display: flex; gap: 4px; padding: 6px 10px;
+    overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+    scroll-behavior: smooth;
+  }
+  .row::-webkit-scrollbar { display: none; }
+  .styles legend { float: inline-start; width: 100%; padding: 8px 12px 4px; text-align: center; color: var(--on-scene); font-size: 16px; }
   .styles label {
-    position: relative; display: grid; justify-items: center; gap: 4px; width: 68px;
+    position: relative; display: grid; justify-items: center; gap: 4px;
+    /* On a phone the last one is cut in half, which says there is more. */
+    flex: 0 0 min(20.5vw, 84px);
     color: var(--on-scene); font-size: 15px; line-height: 1.4; cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
@@ -641,13 +659,13 @@
     outline: 3px solid var(--accent); outline-offset: 2px;
   }
 
-  /* A wide window sees only a strip of the scene: the foot has the most in it. */
   @media (min-aspect-ratio: 1 / 1) {
-    .backdrop, .invite::before { background-position: bottom; }
+    .backdrop, .invite::before { background-position: 50% var(--wide); }
   }
 
   @media (prefers-reduced-motion: reduce) {
     .opening .flap, .opening .seal, .more, .bar { animation: none; }
     .full.shown::before, .full.shown::after { transition: none; }
+    .row { scroll-behavior: auto; }
   }
 </style>
