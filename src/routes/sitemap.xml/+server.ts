@@ -16,6 +16,7 @@ const BILINGUAL_PATHS = [
   '/about',
   '/contact',
   '/privacy',
+  '/delete-account',
   '/terms',
   '/dmca',
   ...PLATFORM_PAGES.map((p) => `/create/${p.slug}`),

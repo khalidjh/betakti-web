@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { m, t } from '$lib/i18n';
+  import { m, t, localizeHref } from '$lib/i18n';
   import Seo from '$lib/components/seo.svelte';
   const updated = '2026-04-18';
 </script>
@@ -27,6 +27,11 @@
     </h1>
   </header>
   <p class="text-base md:text-lg text-[var(--color-ink-2)] leading-relaxed">{m.legal_privacy_body()}</p>
+  <p class="text-base">
+    <a href={localizeHref('/delete-account')} class="text-[var(--color-accent)] hover:underline font-medium">
+      {t('احذف حسابك وبياناتك', 'Delete your account and data')}
+    </a>
+  </p>
   <p class="text-sm text-[var(--color-muted)] pt-4 border-t border-[var(--color-border)]">
     {m.legal_contact()}:
     <a href="mailto:support@betakti.com" class="text-[var(--color-accent)] hover:underline font-medium"
