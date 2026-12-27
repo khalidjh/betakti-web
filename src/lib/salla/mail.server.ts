@@ -13,13 +13,16 @@ import { welcomeEmail } from './welcome';
  * merchant opens the app it is tried again. The address is read from Salla
  * when needed and never stored or logged.
  *
+ * Demo stores list Salla's own support address as theirs, and an email there
+ * opens a ticket, so theirs comes to SALLA_MAIL_FROM instead.
+ *
  * SALLA_MAIL_USER / SALLA_MAIL_PASSWORD: the Zoho sign-in and an app password.
  * SALLA_MAIL_FROM: the address merchants see, if it isn't the sign-in.
  * `scripts/salla-mail.mjs` sets them on the server.
  */
 
 interface StoreInfo {
-  data?: { name?: string; email?: string; owner?: { email?: string } };
+  data?: { name?: string; type?: string; email?: string; owner?: { email?: string } };
 }
 
 const sending = new Set<number>();
@@ -38,7 +41,9 @@ export async function sendWelcome(merchant: number): Promise<void> {
     }
 
     const info = (await adminGet<StoreInfo>(merchant, '/store/info')).data;
-    const to = [info?.email, info?.owner?.email].find((e) => e && /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(e));
+    const from = env.SALLA_MAIL_FROM || user;
+    const contacts = info?.type === 'demo' ? [from] : [info?.email, info?.owner?.email];
+    const to = contacts.find((e) => e && /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(e));
     if (!to) {
       console.warn(`[salla] welcome email for ${merchant} waits: the store has no email`);
       return;
@@ -62,7 +67,7 @@ export async function sendWelcome(merchant: number): Promise<void> {
           socketTimeout: 30_000
         })
         .sendMail({
-          from: { name: 'بطاقتي', address: env.SALLA_MAIL_FROM || user },
+          from: { name: 'بطاقتي', address: from },
           to,
           ...mail,
           headers: { 'Auto-Submitted': 'auto-generated' }
